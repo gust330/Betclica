@@ -1,8 +1,17 @@
-import {randomUUID} from 'node:crypto';
+import {randomUUID,X509Certificate} from 'node:crypto';
 import {attachDatabasePool} from '@vercel/functions';
 
 const TABLES=/\b(app|sessions|codes|auth_limits|oauth|jobs)\b/g;
 export function postgresSQL(sql){let i=0;return sql.replace(TABLES,'betclica_$1').replace(/\buser\b/g,'"user"').replace(/\?/g,()=>'$'+(++i));}
+export function postgresConnectionOptions(connectionString,certificate=process.env.DATABASE_SSL_CA){
+  if(!certificate)return {connectionString};
+  const ca=certificate.replace(/\\n/g,'\n');
+  try{new X509Certificate(ca);}catch{throw Object.assign(new Error('DATABASE_SSL_CA must contain a PEM certificate.'),{code:'INVALID_DATABASE_SSL_CA'});}
+  const url=new URL(connectionString);
+  // pg connection-string SSL parameters otherwise replace the explicit trusted CA.
+  for(const key of ['sslmode','sslrootcert','sslcert','sslkey','uselibpqcompat'])url.searchParams.delete(key);
+  return {connectionString:url.toString(),ssl:{ca,rejectUnauthorized:true}};
+}
 export function sqliteDatabase(native){return {
   native,kind:'sqlite',
   async query(sql,params=[]){const statement=native.prepare(sql);if(/^\s*(SELECT|PRAGMA)/i.test(sql)||/\bRETURNING\b/i.test(sql)){const rows=statement.all(...params);return {rows,rowCount:rows.length};}const r=statement.run(...params);return {rows:[],rowCount:Number(r.changes)};},
@@ -43,7 +52,7 @@ export async function createSqliteStore(path,initial){
 }
 export async function createPostgresStore(connectionString,{migrate=false,initial}={}){
   if(!connectionString)throw new Error('DATABASE_URL é obrigatório no Vercel.');
-  const {Pool}=await import('pg');const pool=new Pool({connectionString,max:3,idleTimeoutMillis:5000,connectionTimeoutMillis:10000,statement_timeout:10000,application_name:'betclica'});
+  const {Pool}=await import('pg');const pool=new Pool({...postgresConnectionOptions(connectionString),max:3,idleTimeoutMillis:5000,connectionTimeoutMillis:10000,statement_timeout:10000,application_name:'betclica'});
   pool.on('error',()=>console.error('Postgres idle connection unavailable.'));
   if(process.env.VERCEL)attachDatabasePool(pool);
   const wrap=client=>({kind:'postgres',query:(sql,values=[])=>client.query(postgresSQL(sql),values),exec:sql=>client.query(postgresSQL(sql))});

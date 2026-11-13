@@ -21,6 +21,7 @@ Vercel storage is supplied through a [managed database integration](https://verc
    | Variable | Value |
    | --- | --- |
    | `DATABASE_URL` | Managed pooled Postgres URL with provider-required TLS |
+   | `DATABASE_SSL_CA` | If the provider requires its own CA: paste its downloaded PEM certificate, including BEGIN/END lines. Literal `\n` is also accepted. |
    | `AUTH_SECRET` | Random stable secret, at least 32 characters; preserve the existing local secret if migrating accounts/data |
    | `CRON_SECRET` | Separate random secret, at least 32 characters |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Existing Google OAuth web client, if used |
@@ -36,6 +37,8 @@ Vercel storage is supplied through a [managed database integration](https://verc
    ```
 
    This creates prefixed tables and an empty real-user state. Re-running preserves existing data. It does not send email or fetch sports data. Schema changes are explicit; cold function starts do not run DDL.
+
+If migration reports `SELF_SIGNED_CERT_IN_CHAIN`, download the root CA certificate from your provider's authenticated dashboard. For Supabase this is in Database settings / SSL Configuration. Set `DATABASE_SSL_CA` to the certificate contents in both local `.env` and Vercel Production variables. Local multiline PEM values must be surrounded by double quotes. Redeploy after changing Vercel variables. This retains certificate and hostname verification; do not disable TLS verification. The Supabase REST URL and API keys are unrelated to this database connection.
 
 ## Preserve the existing data
 

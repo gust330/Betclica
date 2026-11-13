@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import pg from 'pg';
+import {postgresConnectionOptions} from '../src/storage.js';
 import {upgradeState} from '../src/leagues.js';
 
 export async function importSqlite(file,{connectionString,apply=false}={}){
@@ -15,7 +16,7 @@ export async function importSqlite(file,{connectionString,apply=false}={}){
   source.exec('COMMIT');
  }finally{source.close();}
  const counts={users:state.users.length,groups:state.groups.length,bets:state.bets.length,messages:state.messages.length,sessions:sessions.length};
- const client=new pg.Client({connectionString,connectionTimeoutMillis:10000,statement_timeout:30000});
+ const client=new pg.Client({...postgresConnectionOptions(connectionString),connectionTimeoutMillis:10000,statement_timeout:30000});
  await client.connect();
  try{
   await client.query('BEGIN');
