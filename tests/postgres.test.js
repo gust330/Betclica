@@ -1,0 +1,36 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {createPostgresStore,createSqliteStore} from '../src/storage.js';
+import {initialState,createApplication} from '../src/application.js';
+import {Auth} from '../src/auth.js';import {importSqlite} from '../scripts/import-sqlite.mjs';
+const url=process.env.TEST_DATABASE_URL;
+if(!url)throw new Error('Set TEST_DATABASE_URL to a disposable Postgres database; this test replaces its betclica_* tables.');
+if(!/^(localhost|127\.0\.0\.1)$/.test(new URL(url).hostname)||!new URL(url).pathname.endsWith('_test'))throw new Error('Tests require a local database ending in _test.');
+test('Postgres: concurrent wallets, rollback, atomic auth, leases, cold instances and safe import',async()=>{
+ const a=await createPostgresStore(url,{migrate:true}),b=await createPostgresStore(url);const temp=mkdtempSync(join(tmpdir(),'betclica-import-'));
+ try{
+  await a.db.query('UPDATE app SET body=? WHERE id=1',[JSON.stringify(initialState())]);
+  if(!(await a.db.query('SELECT 1 FROM app')).rowCount)await a.db.query('INSERT INTO app(id,body) VALUES(1,?)',[JSON.stringify(initialState())]);
+  for(const table of ['sessions','codes','auth_limits','oauth','jobs'])await a.db.query(`DELETE FROM ${table}`);
+  await Promise.all(Array.from({length:24},(_,i)=>(i%2?a:b).mutate(s=>{assert(s.wallets.g1.u1.cash>=1000);s.wallets.g1.u1.cash-=1000;})));
+  assert.equal((await b.read()).wallets.g1.u1.cash,76000);
+  await assert.rejects(()=>b.mutate(s=>{s.wallets.g1.u1.cash=0;throw new Error('rollback');}));assert.equal((await a.read()).wallets.g1.u1.cash,76000);
+  const sent=[],auth=new Auth(a.db,{secret:'test-only-secret-with-enough-entropy',send:async m=>sent.push(m)}),other=new Auth(b.db,{secret:auth.secret});
+  const code=await auth.requestCode('friend@example.com','test');const consumed=await Promise.allSettled([auth.verifyCode(code,sent[0].code),other.verifyCode(code,sent[0].code)]);assert.equal(consumed.filter(r=>r.status==='fulfilled').length,1);
+  const rates=await Promise.allSettled(Array.from({length:8},(_,i)=>(i%2?auth:other).rate('race',3,60000)));assert.equal(rates.filter(r=>r.status==='fulfilled').length,3);
+  const leases=await Promise.all([a.acquireLease('feed',60000),b.acquireLease('feed',60000)]);assert.equal(leases.filter(Boolean).length,1);const lease=leases.find(Boolean);await a.releaseLease('feed','wrong');assert.equal(await b.acquireLease('feed',60000),null);await b.releaseLease('feed',lease.token);
+  const token=await auth.createSession('u1',false);assert.equal((await other.session(token)).user,'u1');
+  const app=await createApplication({env:{VERCEL:'1',VERCEL_URL:'betclica-test.vercel.app',AUTH_SECRET:auth.secret},store:b});assert.equal(app.store.kind,'postgres');assert.equal((await app.store.read()).wallets.g1.u1.cash,76000);
+  const previous={...process.env};Object.assign(process.env,{VERCEL:'1',VERCEL_URL:'betclica-test.vercel.app',PUBLIC_ORIGIN:'https://betclica-test.vercel.app',DATABASE_URL:url,AUTH_SECRET:auth.secret});
+  try{
+   const {default:handler}=await import('../api/handler.js');
+   for(const path of ['/healthz','/api/handler?_bc_route=/healthz','/api/handler?_bc_route=/api/bootstrap']){let status,data;await handler({url:path,method:'GET',headers:{host:'betclica-test.vercel.app'}},{setHeader(){},writeHead(s){status=s;},end(value){data=JSON.parse(value);}});assert.equal(status,200);assert(data.ok||data.config.production);}
+  }finally{for(const k of Object.keys(process.env))if(!(k in previous))delete process.env[k];Object.assign(process.env,previous);}
+  const source=await createSqliteStore(join(temp,'source.sqlite'),initialState());const localAuth=new Auth(source.db,{secret:auth.secret});const old=await localAuth.createSession('u1',true);await source.close();
+  await assert.rejects(()=>importSqlite(join(temp,'source.sqlite'),{connectionString:url,apply:true}),/contains application data/);
+  await a.db.query('UPDATE app SET body=? WHERE id=1',[JSON.stringify(initialState(false))]);await a.db.query('DELETE FROM sessions');
+  const preview=await importSqlite(join(temp,'source.sqlite'),{connectionString:url});assert.equal(preview.applied,false);assert.equal((await a.read()).users.length,0);
+  assert.equal((await importSqlite(join(temp,'source.sqlite'),{connectionString:url,apply:true})).applied,true);assert.equal((await a.read()).users.length,6);assert.equal((await auth.session(old)).user,'u1');
+  await assert.rejects(()=>importSqlite(join(temp,'source.sqlite'),{connectionString:url,apply:true}),/refusing to overwrite/);
+ }finally{await a.close();await b.close();rmSync(temp,{recursive:true,force:true});}
+});

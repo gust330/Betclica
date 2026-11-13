@@ -1,0 +1,45 @@
+# Betclica verification — 2026-11-12
+
+## Vercel adaptation — latest
+
+- `npm run check`: syntax and 46 tests pass: engine17, lifecycle5, markets5, auth4, feed8, HTTP1, storage3, runtime3. Tests use isolated SQLite and mocked email/provider transport. HTTP/browser test environments explicitly clear cloud database/platform variables.
+- `npm run test:postgres`: 1 real Postgres17 integration test passes against a disposable local container, also with `VERCEL=1`. Checks concurrent wallet writes across pools, rollback, single-use login under a race, atomic rate limits, worker leases, cold instances, function entry/rewritten aliases, dry-run/apply import, preserved sessions and overwrite refusal. No cloud database was used.
+- `npm run test:browser`: all21 existing phone/account/league checks pass after the runtime extraction. No frontend/logo changes.
+- Independent review's two blocking database findings were fixed: idle pool error handling and Vercel `attachDatabasePool` lifecycle cleanup. Reviewer confirmed fixes; no further confirmed blocker. Background refresh returns before provider completion and quotas are reserved before requests.
+- The normal local preview was not restarted during this migration. User data/backups were not imported, reset or modified by tests. The disposable Postgres container is removed after verification.
+- Cloud deployment is authorized but **not performed**: Vercel plugin/account remains uninstalled/unconnected, no project or managed database is provisioned. No actual Vercel build/routing/runtime, live login/email/provider acceptance, or cloud backup restore is claimed.
+- See [deployment, safe import and scheduler limits](VERCEL.md). Hobby cron runs daily within an hour-wide window; unattended15-minute refresh requires a suitable scheduler/plan.
+
+## Previous local app baseline
+
+- `npm run check`: syntax checks and **39 tests passed**, across engine (17), league/season lifecycle (5), markets/governance (5), authentication (4), feed/settlement (7), and HTTP integration (1).
+- `npm run test:browser`: **21 checks passed** in isolated real headless Chrome. Covers explicit entry, winner and totals slips, pool choices, money reservation/settlement/rankings, escaped chat and retained drafts, receipts, profile access, league creation, invite joining and majority-approved equal promotions.
+- Phone suite visits all four screens at 320×568, 360×800, 390×844, 430×932, 844×390 and 932×430. Verifies one horizontal dock, one current destination, no horizontal overflow, 16px visible inputs and 44px dock targets. Additional checks simulate 34px/21px bottom and 47px side insets, center-point dock hit testing and last-action clearance. Ranking also checked at 768/1280/1920.
+- HTTP integration uses an isolated SQLite database and a fixture representing an already-delivered email code. It verifies real-session login, no demo fixtures/impersonation in real leagues, revoked invites, equal once-only bankrolls, membership enforcement, private chat, logout, and session/chat survival across server restart. No real email is sent.
+- Authentication verifies single-use and guess limits, session expiry/revocation, and real RSA-signed Google token validation with mocked public-key transport. Wrong issuer/audience/nonce/expiry/email-verification claims fail. This is not a credentialed Google sign-in.
+- Feed tests validate official-shaped provider payloads and normalized all-sport payloads; no provider network request is made. Tests cover same-winner score correction notices, result-only polling after odds budget exhaustion, frozen timeout after postponement, and rejecting scoreless results that would strand score-market tickets.
+- Independent review identified quota/result starvation, lost same-winner corrections, scoreless correction/result traps and invalid pool options. These were fixed with regressions. No auth/group-isolation vulnerability was found in that review; this is not a production security certification.
+
+## Local runtime
+
+The updated app is running at `http://127.0.0.1:4173`. Fresh `/healthz` returned `{ok:true,service:"Betclica"}`. `/api/bootstrap` reported anonymous entry, demo enabled, and **Google/email/feed unconfigured**. No service credentials were inferred or invented.
+
+The owned old preview was stopped before migration. Its database was preserved at `data/backups/20261112-212802-before-full.sqlite`. Existing demo state was upgraded without resetting balances. Source directory is now `/home/gustavo/Documents/Projects/Betclica`; old `Bancada` storage names remain for compatibility. No Git initialization, commit, push or deployment.
+
+## Visual and mobile limits
+
+The approved reference-led UI, logo, dark lime palette and dock are retained. Portrait/landscape screenshots were inspected during mobile work; current tests continue to save `shots/phone-390.png`, `shots/phone-932.png`, `shots/verified-mobile.png` and `shots/browser-results.json`. Generated stadium WebP is local and 185KB.
+
+The earlier Taste presentation-site gate returned `GATE: FAIL 41 (round 1 of 3)`: full-screen marketing hero/CTA/section/container requirements conflict with this sportsbook UI, and that gate was not passed, hidden or waived. Its genuine 40px touch target was fixed. Pixel-level image-background contrast has not been independently certified.
+
+**Unverified:** physical iPhone/Android, Safari software keyboard/input zoom, largest text setting, screen reader, frame budget/performance score, production TLS/proxy/backup restore and multi-user load. Reduced motion, focus-contained dialogs, Escape and viewport geometry were exercised in Chrome.
+
+## External acceptance still required
+
+- Google web OAuth configuration and a real login.
+- Resend verified sender and actual code delivery.
+- Real provider credentials, coverage, quota measurements, bookmaker freshness and final-score semantics.
+- Real tennis/cup coverage through a compatible normalized feed; built-in Odds API adapter intentionally excludes unproven settlement coverage.
+- Vercel account connection, database provisioning, actual deployment/build/runtime and cloud backup/restore acceptance. Code supports Functions/Postgres, but no deployment exists yet.
+
+See `docs/SETUP.md` and `.env.example`. Code integration and tests do not replace live credentialed acceptance.

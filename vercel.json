@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npm run check:syntax",
+  "outputDirectory": "public",
+  "functions": {"api/handler.js": {"maxDuration": 60}},
+  "rewrites": [
+    {"source": "/auth/:path*", "destination": "/api/handler?_bc_route=/auth/:path*"},
+    {"source": "/healthz", "destination": "/api/handler?_bc_route=/healthz"},
+    {"source": "/api/:path*", "destination": "/api/handler?_bc_route=/api/:path*"}
+  ],
+  "headers": [{"source": "/(.*)", "headers": [
+    {"key": "X-Content-Type-Options", "value": "nosniff"},
+    {"key": "Referrer-Policy", "value": "same-origin"},
+    {"key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
+  ]}],
+  "crons": [{"path": "/api/cron", "schedule": "0 3 * * *"}]
+}
