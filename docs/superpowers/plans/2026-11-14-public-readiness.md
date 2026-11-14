@@ -66,7 +66,7 @@
 - [x] End-to-end browser flows cover every agreed feature and mobile geometry, with screenshots inspected.
 - [x] Independent review fixes are rechecked; real Postgres concurrency and restore paths are proven on disposable data.
 - [x] Reconcile every requirement with authoritative evidence in docs/READINESS; distinguish contradicted/missing/indirect evidence.
-- [ ] Publish verified code as authorized and verify public deployment without leaking personal data.
+- [x] Publish verified code as authorized and verify public deployment without leaking personal data.
 - [ ] Deliver user-only remaining actions once, with numbered instructions and precise expected outputs.
 - [ ] Mark active goal complete only when its full outcome is proven. Credentialed/device/provider gaps remain incomplete, not implicitly waived by this plan.
 
@@ -87,3 +87,7 @@
 ## Resumed native-tennis checkpoint — 2026-11-14
 
 Native ATP/WTA integration completed with immutable contracts, independent quota/backoff, fresh entry checks, all modes, original-rule disclosures and diagnostics.126 backend/CLI tests,3 existing Postgres checks plus9 final tennis transaction cases,37 Chrome workflows and dependency audit (zero advisories) pass. Fresh independent review fixed/rechecked the ATP/WTA cadence defect and all23 focused tests. Public discovery/preflight and normal finalized pairs verified; actual deployed retirement/cancellation, credentialed auth/football/basketball, device/operator acceptance and publication remain open in LAUNCH.md. No commit/push/deployment or user-data mutation.
+
+## Publication — 2026-11-14
+
+User explicitly approved commit/push/deployment. Application release `1c764c8` is pushed to readiness/main and deployed through the existing Vercel integration. Reviewed static assets match production; health/bootstrap200, anonymous private state/export/cron401 and foreign-origin command403. No schema/data/secret change. Production tennis disabled/support absent; LAUNCH.md isolates the remaining user/operator acceptance.

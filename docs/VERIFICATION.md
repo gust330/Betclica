@@ -1,9 +1,9 @@
 # Current readiness checkpoint — 2026-11-14
 
-> **Resumed2026-11-14.** Native ATP/WTA integration is implemented. Full syntax/backend:126 tests pass; existing3 Postgres checks and final9 tennis Postgres cases pass. 37 browser workflows pass with zero runtime errors; independent tennis review completed with its cadence defect fixed/rechecked. Production remains earlier code. Details: [TENNIS.md](TENNIS.md), [HANDOFF.md](HANDOFF.md).
+> **Resumed2026-11-14.** Native ATP/WTA integration is implemented. Full syntax/backend:126 tests pass; existing3 Postgres checks and final9 tennis Postgres cases pass. 37 browser workflows pass with zero runtime errors; independent tennis review completed with its cadence defect fixed/rechecked. Application release `1c764c8` is deployed and its live assets match reviewed source. Details: [TENNIS.md](TENNIS.md), [HANDOFF.md](HANDOFF.md).
 
 
-Worktree: `polish/public-readiness`, base `5cb0385`; readiness changes remain local and uncommitted. This checkpoint is not a public-release certification.
+Working branch: `polish/public-readiness`, original base `5cb0385`; application release `1c764c8` is committed, pushed to readiness/main and deployed. This checkpoint is not a public-release certification.
 
 - `npm run check`: JavaScript syntax and126 backend/CLI regression tests pass. Isolated SQLite, fixture Google/email/provider transport; no real emails or authenticated sports calls.
 - `npm run test:postgres`:3 existing real Postgres17 checks plus9 final tennis transaction cases pass on a disposable localhost database: concurrent wallet/auth/lease/import/replay behavior, exact backup/restore, and account removal fencing an in-flight authenticated duplicate command/late-created session. No Supabase user data is used.
@@ -17,11 +17,13 @@ Season/history review fixes: the archive API now projects only the requesting me
 
 Account lifecycle verification:4 domain and4 HTTP tests cover own-data export (including archived records, eligibility, audits and boosts), host handover/invite rotation, identity/chat/archive/cached-result scrubbing, other members' balances and pending anonymous payouts, correction replay, blocked premature rollover, old sessions/failed cleanup/stale commands and fresh-ID re-registration. The browser's old-chat cache regression failed before the visible-message correction and passed afterward. Phone profile/removal screenshots inspected. No production accounts were removed. Fresh focused review completed and rechecked its fixes; no remaining blocker was confirmed in that review.
 
-Public read-only checks returned200 from `/healthz` and `/api/bootstrap`, with productiontrue, Google/feed configured and email disabled. This does not establish successful real sign-in or provider settlement. The readiness branch has not changed the deployed app.
+Public read-only checks returned200 from `/healthz` and `/api/bootstrap`, with productiontrue, Google/feed configured and email disabled. This does not establish successful real sign-in or provider settlement. After explicit user approval, release `1c764c8` was published; asset hashes match reviewed code. Production tennis is disabled and support absent; no credential/data change was made.
 
 Native continuation also verified fresh public ATP/WTA discovery/entry chains/final pairs, a UI/server mixed accumulator with synthetic native transport, original rule disclosures and source diagnostics. All23 focused cases independently pass after fixing the alternate-tour refresh gap. Runtime `npm audit --omit=dev --json` reports zero advisories. Final full backend log `/tmp/betclica-tennis-reviewed-check.log`; browser `/tmp/betclica-tennis-final-browser.log`;3 existing Postgres checks `/tmp/betclica-tennis-postgres.log` plus9 final tennis cases `/tmp/betclica-tennis-final-postgres.log`.
 
-Still required for the full goal: deployed native tennis match-through-result/cancellation acceptance, credentialed football/basketball/OAuth acceptance, operator contact/backup retention/removal-register handling, physical iPhone/Android keyboard/accessibility checks, off-machine retention/recovery rehearsal, final review and publication. See [READINESS.md](READINESS.md), [LAUNCH.md](LAUNCH.md) and [RECOVERY.md](RECOVERY.md).
+Still required for the full goal: deployed native tennis match-through-result/cancellation acceptance, credentialed football/basketball/OAuth acceptance, operator contact/backup retention/removal-register handling, physical iPhone/Android keyboard/accessibility checks, off-machine retention/recovery rehearsal, remaining user/operator acceptance after the reviewed publication. See [READINESS.md](READINESS.md), [LAUNCH.md](LAUNCH.md) and [RECOVERY.md](RECOVERY.md).
+
+Production release: existing Vercel deployment [9rkCfWmupht9YCLNs7vF7A19XiUu](https://vercel.com/gustvomt-7559s-projects/betclica/9rkCfWmupht9YCLNs7vF7A19XiUu) succeeded. Read-only smoke checks compare all reviewed client asset hashes, confirm health/bootstrap200, private state/export/cron401, foreign-origin command403 and deployed CSP/nosniff. Evidence `/tmp/betclica-release-smoke-results.json`. The anonymous production browser passed5 smoke checks with zero runtime errors: Google entry/demo absence/email-disabled state/logo,320×568/390×844/932×430 containment, privacy dialog and keyboard focus restoration. Screenshot `shots/deployed-entry-mobile.png` inspected; evidence `/tmp/betclica-production-browser-results.json`. No real sign-in, wallet mutation or provider quote refresh was used.
 
 ---
 

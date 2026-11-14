@@ -2,9 +2,11 @@
 
 The production URL is https://betclica.vercel.app/ . Its health/bootstrap endpoints responded successfully on 2026-11-14; Google and sports configuration were present, email was disabled. Those flags do not prove a real login or correct live settlement. Read [READINESS.md](READINESS.md) for the current evidence and remaining implementation gaps.
 
-The readiness changes live on `polish/public-readiness` and are not yet deployed. Keep this checklist for the final acceptance stage; no credentials should be sent in chat or committed.
+Readiness application release `1c764c8` is deployed from the reviewed `polish/public-readiness` branch through production `main`. Live client hashes, health/access boundaries and headers were verified. Production Google/feed are configured; email and native tennis are disabled, and SUPPORT_EMAIL is absent. Keep this checklist for the final acceptance stage; no credentials should be sent in chat or committed.
 
 ## 1. Verify production configuration
+
+Existing Google, football/basketball and database configuration is already present: preserve it and validate behavior below instead of repeating setup. The new user/operator actions are setting a monitored `SUPPORT_EMAIL`, and enabling `KALSHI_TENNIS=1` after reviewing source-use permission to accept the agreed native tennis coverage. No new Kalshi key is needed.
 
 In the existing Vercel project's **Settings → Environment Variables**, check Production:
 
