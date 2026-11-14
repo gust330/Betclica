@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "public/style.css"
+        ],
+        "createdAt": "2026-11-14T18:58:07.214Z",
+        "reason": "Agent triage: existing .friends-card>p quotes the latest chat message; .reply-preview and .reply-quote mark reply context. These are text quotation affordances at baseline 573c5e5, not decorative card accents."
+      }
+    ]
+  }
+}

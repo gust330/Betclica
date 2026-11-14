@@ -1,5 +1,13 @@
 # Betclica — continuation handoff
 
+## Motion release — 2026-11-14
+
+The user reported missing mobile motion, especially in the bottom dock. The local changes retain dock/sidebar navigation nodes, animate the lime selection window with synchronized dark labels, provide primary-pointer press/cancel feedback, add native sheet entry/exit and different-content fades, and introduce the slip preview without moving the page. Keyboard activation is immediate; reduced motion keeps fades and preserves the desktop slip anchor. See [MOTION.md](MOTION.md).
+
+Verification: `npm run check` passed syntax and 126 backend/CLI tests; `npm run test:browser` passed 42 workflows with zero runtime errors, including real touch events and intermediate motion frames. An independent diff review found no remaining actionable issue. Physical phone/Safari feel and frame-budget measurements remain unverified. The user subsequently requested commit and production redeployment from `polish/public-readiness`, based on `573c5e5`, through the existing GitHub-main → Vercel integration. No database/configuration migration or existing-service restart is needed. Record the exact released commit, deployment status and live asset verification in the shared vault's `Projects/Bancada.md`; the published checkpoint below predates this motion pass.
+
+## Earlier published checkpoint
+
 Updated2026-11-14 after the user resumed the full goal and explicitly approved commit, push and deployment. **Application release `1c764c8d0b0e264e1e5630fa9cdeef2ec79be254` is committed, pushed and deployed to production.** The overall public-readiness goal remains incomplete pending credentialed/device/operator acceptance. The previous account's2% quota pause is historical.
 
 ## Objective and boundaries

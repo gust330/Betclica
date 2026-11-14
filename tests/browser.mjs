@@ -11,6 +11,7 @@ import {removeAccount,transferHost} from '../src/accounts.js';
 import {settle} from '../src/engine.js';
 import {nativeFixture} from './helpers/kalshi.js';
 import {normalizeKalshiEvent} from '../src/kalshi.js';
+import {checkMotion} from './helpers/motion.mjs';
 
 const temp=mkdtempSync(join(tmpdir(),'bancada-qa-'));
 const port=Number(process.env.BANCADA_TEST_PORT||4183),base=`http://127.0.0.1:${port}`;
@@ -42,6 +43,7 @@ try {
   assert(await ev('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),'Competition title overflows phone');
   assert.equal(await ev('document.querySelector(".match-card:has([data-event=e2]) .match-top").innerText.includes("soccer_")'),false);
   checks.push('Existing API competition keys render as original names on narrow phones');
+  await checkMotion({S,ev,wait,checks});
   await S('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   assert((await ev('document.body.innerText')).includes('Demonstração'));checks.push('Clear demo identity');
   assert((await ev('document.title')).startsWith('Betclica'));
@@ -73,6 +75,7 @@ try {
   assert(await ev('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),'Mobile games overflow');
   await click('[data-action="mode"][data-mode="friends"]');await click('[data-action="newChallenge"]');
   await S('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await S('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});assert.equal(await ev('document.querySelector("#sheet").open'),false);checks.push('Mobile navigation, reduced motion and Escape dismissal');
+  await S('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
   await click('[data-action="mode"][data-mode="sportsbook"]');await S('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   const targetIssues=await ev(`Array.from(document.querySelectorAll('button')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(r.width<43||r.height<43)}).map(e=>({text:e.innerText,label:e.getAttribute('aria-label'),width:e.offsetWidth,height:e.offsetHeight}))`);
   assert.deepEqual(targetIssues,[],'Small touch targets');checks.push('Visible mobile controls meet 44px minimum');

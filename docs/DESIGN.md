@@ -21,6 +21,8 @@ Smoked olive charcoal, warm off-white, restrained acid lime. Manrope for UI; Bar
 
 Glass belongs to navigation and drawers, not behind dense figures. Press feedback 120ms; small state changes 160–180ms ease-out; drawer 260ms cubic-bezier(.32,.72,0,1); no financial number count-up. Reduced motion removes translation; reduced transparency gives opaque surfaces. Native dialogs provide focus containment and Escape behavior. No autoplay, decorative 3D or scroll-jacking.
 
+The mobile motion refinement retains navigation nodes, moves the dock's lime selection window with its dark labels, and adds symmetric native-dialog exits. Keyboard actions remain immediate; reduced motion retains gentle opacity feedback. Implementation decisions and acceptance limits are in [MOTION.md](MOTION.md).
+
 ## Delivery boundaries
 Local development authorized. No commit, push, publication or service restart authorized. Sample identities and fixtures are demonstration data. Real-user authentication, email delivery, deployment, and credentialed sports-feed acceptance must be documented truthfully if unavailable.
 
