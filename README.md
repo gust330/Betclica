@@ -29,7 +29,7 @@ Betclica is built around a private friend group rather than a public sportsbook:
 - Email-code or Google sign-in integrations and private, invite-based leagues.
 - Mobile layout with a horizontal dock, portrait and landscape support, and reduced-motion settings.
 
-Live sports coverage depends on provider credentials and supported score data. The PropLine and The Odds API adapters cover selected football and basketball leagues; tennis and some cup competitions require a compatible normalized feed. See [coverage and account setup](docs/SETUP.md).
+Live sports coverage depends on provider credentials and supported score data. The PropLine and The Odds API adapters cover selected football and basketball leagues; PropLine also supports the UEFA club competitions with verified90-minute settlement. Tennis requires a compatible normalized feed. See [coverage and account setup](docs/SETUP.md).
 
 ## Status and licence
 

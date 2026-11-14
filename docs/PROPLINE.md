@@ -9,16 +9,16 @@ Add Production environment variables:
 ```
 SPORTS_PROVIDER=propline
 PROPLINE_API_KEY=YOUR_PRIVATE_KEY
-PROPLINE_SPORTS=soccer_portugal_primeira_liga,basketball_nba
+PROPLINE_SPORTS=soccer_portugal_primeira_liga,soccer_uefa_champions_league,basketball_nba
 PROPLINE_BOOKMAKER=betclic_pt
 PROPLINE_DAILY_BUDGET=900
 ```
 
 Get a free key from https://prop-line.com/ . Keep it server-side. Leave SPORTS_FEED_URL empty: a custom normalized feed takes precedence. Redeploy the latest main commit. DATABASE_URL, DATABASE_SSL_CA, AUTH_SECRET and the canonical PUBLIC_ORIGIN remain required as already configured; Google or email login requires its separate credentials.
 
-The adapter supports the same selected football/basketball league allowlist as the existing Odds API adapter (up to three configured leagues). It requests the named bookmaker only; missing Betclic PT coverage yields no quote rather than an undisclosed bookmaker substitute. It converts American odds to decimal, accepts full-game main markets only, and rejects team totals, periods, suspended markets and unsupported lines. Football requires a draw quote. Quotes retain provider timestamps; removed/suspended observed markets are invalidated immediately. A missing/stale quote never becomes fresh just because a refresh ran.
+The PropLine adapter supports12 competitions (listed below); the older Odds API adapter keeps its narrower allowlist. It requests the named bookmaker only; missing Betclic PT coverage yields no quote rather than an undisclosed bookmaker substitute. It converts American odds to decimal, accepts full-game main markets only, and rejects team totals, periods, suspended markets and unsupported lines. Football requires a draw quote. Quotes retain provider timestamps; removed/suspended observed markets are invalidated immediately. A missing/stale quote never becomes fresh just because a refresh ran.
 
-Only final integer-score results and explicit cancellations settle. Postponed, in-progress and expired rows do not constitute a result. Accepted IDs survive observed merged-ID aliases; team IDs/keys preserve accepted home/away orientation. Unknown identity changes remain unresolved rather than assigning another team's win. Existing48-hour unresolved-event rules still apply. Tennis/cups remain disabled pending retirement/cancellation and regulation-time acceptance. No paid grading endpoints are called.
+Only final integer-score results and explicit cancellations settle. Postponed, in-progress and expired rows do not constitute a result. Accepted IDs survive observed merged-ID aliases; team IDs/keys preserve accepted home/away orientation. Unknown identity changes remain unresolved rather than assigning another team's win. Existing48-hour unresolved-event rules still apply. Tennis remains disabled pending retirement/cancellation acceptance. UEFA cup finals require independent regulation-time verification as described below. No paid grading endpoints are called.
 
 ## Budget and refresh
 
@@ -45,3 +45,32 @@ Sources: https://prop-line.com/docs , https://prop-line.com/pricing , https://pr
 ## First live acceptance
 
 After configuring the key: create a real league, open matches and allow a background refresh/next UI poll. Confirm bookmaker/competition, timestamps, decimal price conversion and provider quotas in your account. Try a small virtual ticket and verify a final result and cancelled fixture. Check postponed/unresolved behavior before inviting wider use. If unavailable, verify your key's selected-league and bookmaker coverage; do not raise budget or add bookmakers blindly.
+
+## Expanded competitions and readable names — 2026-11-14
+
+All match headings, featured cards, event sheets and search use original competition names, including existing stored API keys. Fixture IDs remain unchanged.
+
+| PropLine key | Display name |
+| --- | --- |
+| soccer_portugal_primeira_liga | Liga Portugal |
+| soccer_epl | Premier League |
+| soccer_spain_la_liga | LaLiga |
+| soccer_germany_bundesliga | Bundesliga |
+| soccer_italy_serie_a | Serie A |
+| soccer_france_ligue_one | Ligue 1 |
+| soccer_netherlands_eredivisie | Eredivisie |
+| soccer_uefa_champions_league | UEFA Champions League |
+| soccer_uefa_europa_league | UEFA Europa League |
+| soccer_uefa_conference_league | UEFA Conference League |
+| basketball_nba | NBA |
+| basketball_euroleague | EuroLeague |
+
+The older soccer_uefa_champs_league key is accepted as an alias of soccer_uefa_champions_league. Choose competitions using PROPLINE_SPORTS; existing Vercel environment values do not change when code is deployed. Recommended initial value: Liga Portugal + Champions League + NBA as in the block above. A larger configured catalogue rotates under the existing function deadline and900-request budget: not every league is guaranteed fresh each15-minute cycle. Start with three; increasing catalogue size does not increase the free allowance. Bookmaker coverage still controls whether quotes exist. No live PropLine key is configured locally as of this change, so canonical competition/bookmaker acceptance remains pending.
+
+### UEFA settlement
+
+Three-way football markets remain90minutes plus stoppage time, excluding extra time and shootouts. PropLine's free ScoreOut schema does not provide an explicit90-minute score, despite its paid graded-markets descriptions. Cup finals therefore use the public ESPN summary linked by PropLine's espn_event_id, with exact event and home/away ESPN team-ID checks. A normal completed FT result is accepted. After extra time or penalties, structured non-shootout goal events are grouped by period; the complete goal totals must reconcile with the final match score before periods1–2 are extracted. Unknown IDs/status, missing/inconsistent timelines and outages remain pending under the existing48-hour void policy. Cancellations refund without score enrichment.
+
+The ESPN endpoint has no published compatibility guarantee. Its response was inspected live and the parser verified against Champions League match733620 (PSG–Inter2025final:90-minute5–0) and733606 (Atlético–Real Madrid2025:90-minute1–0 despite Real winning the shootout). This is evidence of those responses, not a service guarantee. Requests occur only for pending cup results, are capped locally at100/day, reserve usage before network access, honor429backoff and the function deadline, and use no extra API key. No raw unverified cup final score is used to pay a ticket.
+
+Source: https://prop-line.com/odds-api/champions-league/totals and https://api.prop-line.com/openapi.json ; public source examples https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/summary?event=733620 and https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/summary?event=733606 .

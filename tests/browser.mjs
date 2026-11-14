@@ -1,4 +1,5 @@
 // End-to-end checks use an isolated SQLite database and a browser owned by this process.
+import {DatabaseSync} from 'node:sqlite';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, existsSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,10 @@ const chrome=spawn('/usr/bin/google-chrome',['--headless=new','--remote-debuggin
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let ws;const errors=[];const checks=[];
 try {
   for(let i=0;i<100;i++){try{if((await fetch(base)).ok&&existsSync(join(temp,'chrome/DevToolsActivePort')))break;}catch{}await sleep(100);}
+  const fixtureDb=new DatabaseSync(join(temp,'db/bancada.sqlite'));
+  const fixtureState=JSON.parse(fixtureDb.prepare('SELECT body FROM app WHERE id=1').get().body);
+  fixtureState.events.find(e=>e.id==='e2').league='soccer_uefa_champs_league';
+  fixtureDb.prepare('UPDATE app SET body=? WHERE id=1').run(JSON.stringify(fixtureState));fixtureDb.close();
   const cport=readFileSync(join(temp,'chrome/DevToolsActivePort'),'utf8').split('\n')[0];const ver=await(await fetch(`http://127.0.0.1:${cport}/json/version`)).json();
   ws=new WebSocket(ver.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true});});
   let n=0;const pending=new Map();ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){pending.get(m.id)?.(m);pending.delete(m.id);}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text);});
@@ -23,6 +28,12 @@ try {
   const click=async selector=>{assert(await ev(`!!document.querySelector(${JSON.stringify(selector)})`),'Missing '+selector);await ev(`document.querySelector(${JSON.stringify(selector)}).click()`);await sleep(250);};
   const fill=async(selector,value)=>ev(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
   await S('Page.enable');await S('Runtime.enable');await S('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});await S('Page.navigate',{url:base});await wait('!!document.querySelector("[data-action=enterDemo]")');checks.push('Explicit sign-in screen before demo entry');await click('[data-action=enterDemo]');await wait('!!document.querySelector(".feature-card")');
+  await wait('document.querySelector(".match-card:has([data-event=e2]) .match-top")?.innerText.includes("UEFA Champions League")');
+  await S('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:1,mobile:true});
+  assert(await ev('document.documentElement.scrollWidth<=innerWidth+1'),'Competition title overflows phone');
+  assert.equal(await ev('document.querySelector(".match-card:has([data-event=e2]) .match-top").innerText.includes("soccer_")'),false);
+  checks.push('Existing API competition keys render as original names on narrow phones');
+  await S('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   assert((await ev('document.body.innerText')).includes('Demonstração'));checks.push('Clear demo identity');
   assert((await ev('document.title')).startsWith('Betclica'));
   assert.equal(await ev('document.querySelector(".wordmark").textContent'),'Betclica');

@@ -1,6 +1,7 @@
 import {settle} from './engine.js';
 import {normalizeResult} from '../public/markets.js';
 import {fetchPropLine} from './propline.js';
+import {COMPETITION_NAMES,competitionName} from '../public/competitions.js';
 const SPORTS=['football','basketball','tennis'];
 // Cup scores may include extra time; enable them only through a feed with explicit regulation scores.
 export const ODDS_LEAGUES=['soccer_portugal_primeira_liga','soccer_epl','soccer_spain_la_liga','soccer_germany_bundesliga','soccer_italy_serie_a','soccer_france_ligue_one','basketball_nba','basketball_euroleague'];
@@ -18,7 +19,7 @@ export function normalizeFeed(raw){
       assert(/^[a-zA-Z0-9:_.-]{1,80}$/.test(key)&&typeof value==='number'&&Number.isFinite(value)&&value>1&&value<=1000,'Odd inválida.');outcomes[key]=value;
       if(!['home','away','draw'].includes(key)){const m=e.marketInfo?.[key];assert(m&&['total','spread'].includes(m.kind)&&Number.isFinite(m.point)&&Number.isInteger(m.point*2)&&Math.abs(m.point)<=10000&&(m.kind==='total'?['over','under']:['home','away']).includes(m.side),'Linha de mercado inválida.');marketInfo[key]={kind:m.kind,point:m.point,side:m.side};}
     }
-    return {id:e.id,sport:e.sport,league:e.league,home:e.home,away:e.away,start:e.start,updated:e.updated,outcomes,marketInfo,providerSport:ODDS_LEAGUES.includes(e.providerSport)?e.providerSport:undefined,homeCode:e.home.slice(0,3).toUpperCase(),awayCode:e.away.slice(0,3).toUpperCase(),homeColor:'blue',awayColor:'coral',result:null,demo:false};
+    return {id:e.id,sport:e.sport,league:competitionName(e.league),home:e.home,away:e.away,start:e.start,updated:e.updated,outcomes,marketInfo,providerSport:Object.hasOwn(COMPETITION_NAMES,e.providerSport)?e.providerSport:undefined,homeCode:e.home.slice(0,3).toUpperCase(),awayCode:e.away.slice(0,3).toUpperCase(),homeColor:'blue',awayColor:'coral',result:null,demo:false};
   });
   const results=raw.results.map(r=>{assert(typeof r.event==='string'&&/^[A-Za-z0-9:_.-]{1,150}$/.test(r.event),'Resultado sem jogo.');return {event:r.event,winner:r.winner,...r.home!==undefined?{home:r.home,away:r.away}:{}};});
   return {events,results,coverage:raw.coverage};
@@ -52,7 +53,7 @@ export async function fetchBatch(config,usage,pending=[]){
     const legacy=pending.filter(e=>e.id?.startsWith('odds:'));
     assert(!legacy.length||config.key,'Mantém ODDS_API_KEY até liquidar as apostas anteriores.');
     let old,legacyError;try{if(legacy.length)old=await fetchBatch({...config,provider:'odds-api',resultsOnly:true},usage,legacy);}catch{legacyError='Resultados antigos indisponíveis no fornecedor original.';}
-    let raw,validated;try{raw=await fetchPropLine(config,usage);validated=normalizeFeed(raw);}catch(error){if(old?.results.length)return {...old,oddsPaused:true,error:'PropLine indisponível; resultados anteriores atualizados.'};throw error;}
+    let raw,validated;try{raw=await fetchPropLine({...config,pendingEvents:pending},usage);validated=normalizeFeed(raw);}catch(error){if(old?.results.length)return {...old,oddsPaused:true,error:'PropLine indisponível; resultados anteriores atualizados.'};throw error;}
     const batch={...raw,...validated};
     if(legacyError)batch.error=legacyError;
     batch.events=batch.events.map((e,i)=>({...e,provider:'propline',providerEventId:raw.events[i].providerEventId,providerHomeId:raw.events[i].providerHomeId,providerAwayId:raw.events[i].providerAwayId,providerHomeKey:raw.events[i].providerHomeKey,providerAwayKey:raw.events[i].providerAwayKey}));

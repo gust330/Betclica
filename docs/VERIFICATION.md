@@ -1,3 +1,11 @@
+# Competition refinements — 2026-11-14
+
+- Syntax +64 backend tests pass;22 Chrome browser checks pass. The new browser fixture keeps a raw soccer_uefa_champs_league value in storage and verifies the heading displays UEFA Champions League without overflow at320px. Existing mobile dock/account/betting flows still pass.
+- Eight competition/settlement tests cover friendly labels and aliases, extra-time/shootout exclusion, stoppage-time period handling, event/team mismatch rejection, incomplete timeline rejection, independent cup-score verification, quota/deadline behavior, missing FT period, and merged pending IDs without current odds.
+- New public competitions.js catalog is used by frontend headings/search and feed ingestion; no fixture IDs or balances are migrated. PropLine catalog expands to12 supported competitions, including UCL/Europa/Conference and Eredivisie; older Odds API adapter remains restricted. Vercel PROPLINE_SPORTS must be updated explicitly to fetch new leagues.
+- Live read-only ESPN summaries verified normal-time5–0 for Champions League2025final733620 and90-minute1–0 for the penalties match733606. Endpoint compatibility is not guaranteed. Cup settlement fails closed if the public secondary result cannot be verified; existing48-hour void policy remains.
+- Independent reviewer confirmed the merged-cup-ID fix and no remaining must-fix issue in reviewed changes. Credentialed PropLine cup/bookmaker coverage remains unverified because the key is configured only on the user's deployment, not this workspace.
+
 # PropLine update — 2026-11-14
 
 - Syntax +56 regression tests pass, including9 new PropLine tests: American prices, full-game filtering/suspension, stable team IDs/keys and merged IDs, cancelled vs expired results, separate daily quotas/header reconciliation/backoff, locked-ticket payout, result reserve, and independent provider failures. Independent reviewer confirmed fixes and no remaining blocker in the reviewed changes.
