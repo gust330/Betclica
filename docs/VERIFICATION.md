@@ -88,3 +88,7 @@ The earlier Taste presentation-site gate returned `GATE: FAIL 41 (round 1 of 3)`
 - Vercel account connection, database provisioning, actual deployment/build/runtime and cloud backup/restore acceptance. Code supports Functions/Postgres, but no deployment exists yet.
 
 See `docs/SETUP.md` and `.env.example`. Code integration and tests do not replace live credentialed acceptance.
+
+## Data-use permission audit — 2026-11-14
+
+Read the official Kalshi Developer Agreement v1.1 embedded at kalshi.com/developer-agreement. Sections3/3.1 limit own-trading/data use and require prior written authorization for third-party sharing. No authorization covering Betclica is recorded. Technical unauthenticated reads and fixture results do not prove permission. Native tennis must stay off until a suitable written grant or an equivalently verified permitted source exists; the full tennis requirement remains open. See [TENNIS.md](TENNIS.md#data-use-permission-is-a-release-blocker). No additional live native reads, production data change, outreach or paid purchase was made during this audit.

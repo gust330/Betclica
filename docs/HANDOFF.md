@@ -25,6 +25,8 @@ Polish all agreed features, design and proper API integrations until basically r
 
 ## Native tennis now implemented
 
+**Permission blocker discovered2026-11-14 after publication:** official Kalshi Developer Agreement v1.1 sections3/3.1 limit API use to own trading and require prior written authorization for third-party data sharing. No written authorization covering Betclica is recorded. Keep production `KALSHI_TENNIS=0`; a toggle or review alone is insufficient. Do not repeat live native API calls for this app while this scope is unresolved. Adapter tests remain synthetic; tennis remains in the full goal. `docs/TENNIS.md` links official sources and supplies an operator request draft; no outreach/purchase was made. A permitted alternative must prove equivalent results/retirement semantics.
+
 The old participant-order parser failure is fixed; parser tests are included in `npm test`. `src/kalshi-feed.js` connects public native ATP/WTA singles alongside football/basketball, with separate persisted daily budget, backoff and cursors; result-first bounded discovery; exact original-contract historical fallback; outside-transaction entry preflight and locked validation in every betting/social mode. See [TENNIS.md](TENNIS.md) for the full contract, limits, sources and evidence.
 
 - Optional `KALSHI_TENNIS=1`; default off. `KALSHI_DAILY_BUDGET=5000` is an internal cap, not a provider allowance;60% quote/preflight cap preserves40% results. Public429/503/network failures back off. No key, exchange account, order or paid endpoint.
@@ -50,5 +52,5 @@ Additional release checks: `npm ls --omit=dev` matches `pg@8.23.1` and `@vercel/
 ## Next actions
 
 1. Follow [LAUNCH.md](LAUNCH.md) once. Credentialed Google/optional-email and football/basketball acceptance, deployed native result/refund, operator support/source-use/retention/removal-register recovery and physical iPhone/Android/Safari/accessibility checks remain user-only work.
-2. Publication is complete. New deployment/user acceptance facts should update READINESS/VERIFICATION and the existing vault note. Preserve existing database/credentials; no data reset/import/new migration is needed. Native tennis remains disabled until the operator completes the documented source/setup step; its code is deployed.
+2. Publication is complete. New deployment/user acceptance facts should update READINESS/VERIFICATION and the existing vault note. Preserve existing database/credentials; no data reset/import/new migration is needed. Native tennis remains disabled until written authorization covers the documented third-party use and the operator completes setup/acceptance; its code is deployed.
 3. Keep the goal incomplete while required acceptance/publication remains. Do not substitute demo/fixtures/public health flags for real account/device/provider proof.
