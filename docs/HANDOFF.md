@@ -51,7 +51,7 @@ Additional release checks: `npm ls --omit=dev` matches `pg@8.23.1` and `@vercel/
 
 ## Operator update — 2026-11-14
 
-The user selected `gustvo.dev@gmail.com` as the public SUPPORT_EMAIL and explicitly said iPhone testing has not been done. Configure the public contact through `vercel.json`'s supported runtime `env` property and verify the deployed bootstrap/privacy dialog after publication. Do not infer Android or two-account acceptance; no such outcomes were supplied. Native tennis permission remains unresolved/off.
+The user selected `gustvo.dev@gmail.com` as the public SUPPORT_EMAIL and explicitly said iPhone testing has not been done. Contact release `076cc4abc263c058f724b16185eeeb4d37dd5f16` sets `vercel.json`'s supported runtime `env` property. It is pushed/deployed; live anonymous bootstrap returns the selected email, and the privacy dialog renders the same address and mailto target. Six anonymous browser smoke checks pass with zero runtime errors (`/tmp/betclica-support-browser-results.json`); screenshot `shots/deployed-support-contact.png` inspected. Existing credentials/data were preserved. Do not infer Android or two-account acceptance; no such outcomes were supplied. Native tennis permission remains unresolved/off.
 
 ## Next actions
 

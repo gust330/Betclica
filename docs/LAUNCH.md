@@ -2,7 +2,7 @@
 
 The production URL is https://betclica.vercel.app/ . Its health/bootstrap endpoints responded successfully on 2026-11-14; Google and sports configuration were present, email was disabled. Those flags do not prove a real login or correct live settlement. Read [READINESS.md](READINESS.md) for the current evidence and remaining implementation gaps.
 
-Readiness application release `1c764c8` is deployed from the reviewed `polish/public-readiness` branch through production `main`. Live client hashes, health/access boundaries and headers were verified. Production Google/feed are configured; email and native tennis are disabled, and the operator has now selected `gustvo.dev@gmail.com` as the public support contact (configured in `vercel.json`; live verification follows deployment). Keep this checklist for the final acceptance stage; no credentials should be sent in chat or committed.
+Readiness application release `1c764c8` is deployed from the reviewed `polish/public-readiness` branch through production `main`. Live client hashes, health/access boundaries and headers were verified. Production Google/feed are configured; email and native tennis are disabled, and the operator has now selected `gustvo.dev@gmail.com` as the public support contact (configured in `vercel.json` and verified in live bootstrap/privacy dialog after deployment). Keep this checklist for the final acceptance stage; no credentials should be sent in chat or committed.
 
 ## 1. Verify production configuration
 
