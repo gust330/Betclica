@@ -36,5 +36,15 @@ test('serverless feed persists credit reservations before requests and rotates b
  const usage={};const config={key:'test-only',budget:450,leagues:['basketball_nba','soccer_epl'],reserve:async value=>{assert(value.used>0);steps.push('reserve');}};
  await fetchBatch({...config,deadline:Date.now()+19000},usage);assert.equal(steps.length,0);
  await fetchBatch(config,usage);assert.equal(usage.used,10);assert.equal(steps.length,8);
- const failed={};t.mock.method(globalThis,'fetch',async()=>{throw new Error('network');});await assert.rejects(()=>fetchBatch(config,failed));assert.equal(failed.used,2);
+ const failed={};t.mock.method(globalThis,'fetch',async()=>{throw new Error('network');});await assert.rejects(()=>fetchBatch(config,failed));assert.equal(failed.used,4);
+});
+test('Odds API results survive quote failure and removed league configuration',async t=>{
+ const {fetchBatch}=await import('../src/feed.js');const pending={id:'odds:old',providerSport:'basketball_nba',start:Date.now()-4*3600000};
+ t.mock.method(globalThis,'fetch',async url=>new Response(String(url).includes('/scores/')?JSON.stringify([{id:'old',completed:true,home_team:'A',away_team:'B',scores:[{name:'A',score:'100'},{name:'B',score:'90'}]}]):'{}',{status:String(url).includes('/scores/')?200:503}));
+ const batch=await fetchBatch({key:'fake',budget:450,leagues:['soccer_epl']},{},[pending]);assert.equal(batch.results[0].event,pending.id);assert(batch.error);
+});
+test('successful empty Odds API snapshot closes disappeared events',async t=>{
+ const {fetchBatch}=await import('../src/feed.js');const event={id:'odds:gone',providerSport:'basketball_nba',updated:Date.now()};
+ t.mock.method(globalThis,'fetch',async()=>new Response('[]'));
+ const batch=await fetchBatch({key:'fake',budget:450,leagues:['basketball_nba'],knownEvents:[event]},{});assert(batch.invalidated.includes(event.id));
 });

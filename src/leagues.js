@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { snapshot, expireChallenges } from './engine.js';
+import {accountForId,activeMembers} from './accounts.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const token=()=>randomBytes(32).toString('base64url');
 export const publicUser=u=>({id:u.id,name:u.name,initials:u.initials,color:u.color,title:u.title||'',joined:u.joined});
@@ -14,32 +15,33 @@ function rules(c){
   for(const [key,min,max] of [['bankroll',100,100000000],['days',1,365],['rescueAmount',0,100000000],['rescueCount',0,20],['rescueThreshold',0,100000000]])assert(Number.isSafeInteger(c[key])&&c[key]>=min&&c[key]<=max,`Regra inválida: ${key}.`);
   return {name,bankroll:c.bankroll,days:c.days,rescueAmount:c.rescueAmount,rescueCount:c.rescueCount,rescueThreshold:c.rescueThreshold};
 }
-export function ownGroup(s,user,id){const g=s.groups.find(g=>g.id===id);assert(g?.host===user,'Só o anfitrião pode realizar esta operação.');return g;}
+export function ownGroup(s,user,id){accountForId(s,user);const g=s.groups.find(g=>g.id===id);assert(g?.host===user,'Só o anfitrião pode realizar esta operação.');return g;}
 export function createGroup(s,user,c){
-  assert(s.users.some(u=>u.id===user),'Conta não encontrada.');const r=rules(c),now=Date.now();
+  accountForId(s,user);const r=rules(c),now=Date.now();
   const g={...r,id:randomUUID(),host:user,members:[user],start:now,end:now+r.days*86400000,season:1,history:[],results:{},demo:!!c.demo,promotion:null,invite:token(),inviteExpires:now+7*86400000};
   s.groups.push(g);s.wallets[g.id]={[user]:{cash:r.bankroll,grants:0,rescues:0}};return g;
 }
 export function joinGroup(s,user,invite){
-  assert(typeof invite==='string'&&invite.length<=100,'Convite inválido.');const g=s.groups.find(g=>g.invite===invite);assert(g&&g.inviteExpires>Date.now(),'Convite expirado ou revogado.');assert(s.users.some(u=>u.id===user),'Conta não encontrada.');
+  assert(typeof invite==='string'&&invite.length<=100,'Convite inválido.');const g=s.groups.find(g=>g.invite===invite);assert(g&&g.inviteExpires>Date.now(),'Convite expirado ou revogado.');accountForId(s,user);
   assert(g.end>Date.now()&&!g.closed,'Esta época terminou. Pede ao anfitrião para abrir a próxima.');
-  if(!g.members.includes(user)){assert(g.members.length<100,'A liga atingiu o limite de 100 membros.');g.members.push(user);s.wallets[g.id][user]={cash:g.bankroll,grants:0,rescues:0};s.audit.push({id:randomUUID(),group:g.id,user,kind:'join',at:Date.now()});}return g;
+  if(!g.members.includes(user)){assert(activeMembers(s,g).length<100,'A liga atingiu o limite de 100 membros.');g.members.push(user);s.wallets[g.id][user]={cash:g.bankroll,grants:0,rescues:0};s.audit.push({id:randomUUID(),group:g.id,user,kind:'join',at:Date.now()});}return g;
 }
 export function rotateInvite(s,user,id){const g=ownGroup(s,user,id);g.invite=token();g.inviteExpires=Date.now()+7*86400000;return g;}
 export function startNextSeason(s,user,id,c){
   const g=ownGroup(s,user,id);assert(g.end<=Date.now(),'A época ainda está a decorrer.');rules(c);expireChallenges(s);
-  const current=snapshot(s,user,id);assert(current.ranking.every(u=>u.reserved===0)&&!current.bets.some(b=>b.status==='pending'),'Existem entradas ou apostas por liquidar.');
+  const current=snapshot(s,user,id);assert(current.ranking.every(u=>u.reserved===0)&&!s.bets.some(b=>b.group===id&&b.status==='pending')&&!s.challenges.some(c=>c.group===id&&['open','matched'].includes(c.status))&&!s.pools.some(p=>p.group===id&&p.status==='open'&&p.entries.length),'Existem entradas ou apostas por liquidar.');
   assert(!s.votes.some(v=>v.group===id&&v.kind==='correction'&&v.status==='pending'&&v.expires>Date.now()),'Existe uma correção em votação.');
-  const history={season:g.season,name:g.name,start:g.start,end:g.end,bankroll:g.bankroll,ranking:current.ranking,bets:current.bets,challenges:current.challenges,pools:current.pools,ledger:s.ledger.filter(l=>l.group===id),votes:current.votes,results:g.results};
+  const history={season:g.season,name:g.name,start:g.start,end:g.end,bankroll:g.bankroll,ranking:current.ranking,bets:s.bets.filter(b=>b.group===id),challenges:s.challenges.filter(c=>c.group===id),pools:s.pools.filter(p=>p.group===id),ledger:s.ledger.filter(l=>l.group===id),votes:current.votes,results:g.results};
   g.history.push(history);const top=current.ranking[0]?.profit;
   for(const [index,row] of current.ranking.entries())if(index<3||row.profit===top)s.awards.push({id:randomUUID(),group:id,season:g.season,user:row.id,title:row.profit===top?'Campeão da época':`Top ${index+1}`,profit:row.profit,at:Date.now()});
   for(const key of ['bets','challenges','pools','ledger','votes'])s[key]=s[key].filter(row=>row.group!==id);
   const r=rules(c);Object.assign(g,r,{season:g.season+1,start:Date.now(),end:Date.now()+r.days*86400000,results:{},promotion:null,closed:false});
+  g.members=activeMembers(s,g);
   s.wallets[id]=Object.fromEntries(g.members.map(u=>[u,{cash:g.bankroll,grants:0,rescues:0}]));
   s.audit.push({id:randomUUID(),group:id,user,kind:'new-season',season:g.season,at:Date.now()});return g;
 }
 export function saveProfile(s,user,c){
-  const u=s.users.find(u=>u.id===user);assert(u,'Conta não encontrada.');const name=String(c.name||'').trim();assert(name.length>=2&&name.length<=40,'O nome deve ter entre 2 e 40 caracteres.');
+  const u=accountForId(s,user);const name=String(c.name||'').trim();assert(name.length>=2&&name.length<=40,'O nome deve ter entre 2 e 40 caracteres.');
   assert(['lime','coral','blue','mint','gold','rose','silver'].includes(c.color),'Cor inválida.');
   if(c.title)assert(s.awards.some(a=>a.user===user&&a.title===c.title),'Título não conquistado.');
   Object.assign(u,{name,initials:(name.includes(' ')?name.split(/\s+/).map(v=>[...v][0]).join('').slice(0,2):[...name].slice(0,2).join('')).toUpperCase(),color:c.color,title:c.title||''});return publicUser(u);

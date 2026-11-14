@@ -1,5 +1,6 @@
 import {settle} from './engine.js';
 import {normalizeResult} from '../public/markets.js';
+import {fetchKalshi,sameTennisContract} from './kalshi-feed.js';
 import {fetchPropLine} from './propline.js';
 import {COMPETITION_NAMES,competitionName} from '../public/competitions.js';
 const SPORTS=['football','basketball','tennis'];
@@ -41,18 +42,18 @@ export function normalizeOdds(rows,scores){
   return normalizeFeed({coverage:[...new Set(events.map(e=>e.sport))],events,results});
 }
 export function mergeFeed(s,batch){
-  for(const id of batch.invalidated||[]){const e=s.events.find(e=>e.id===id&&!e.demo);if(e)e.updated=0;}
-  for(const e of batch.events){const old=s.events.find(x=>x.id===e.id);assert(!old?.demo,'O fornecedor tentou substituir um jogo de demonstração.');if(old){const {result,scores}=old;Object.assign(old,e,{result,scores});}else s.events.push(e);}
+  for(const id of batch.invalidated||[]){const e=s.events.find(e=>e.id===id&&!e.demo);if(e){e.updated=0;if(e.provider==='kalshi')e.preflightAt=0;}}
+  for(const e of batch.events){const old=s.events.find(x=>x.id===e.id);assert(!old?.demo,'O fornecedor tentou substituir um jogo de demonstração.');if(old?.provider==='kalshi'&&!sameTennisContract(old,e)){old.updated=0;old.preflightAt=0;continue;}if(old){const {result,scores}=old;Object.assign(old,e,{result,scores,...e.provider==='kalshi'?{preflightAt:e.preflightAt||0}:{}});}else s.events.push(e);}
   for(const r of batch.results){const e=s.events.find(e=>e.id===r.event&&!e.demo);if(!e)continue;const result=normalizeResult(r,e);const scoreRequired=Object.keys(e.marketInfo||{}).length>0||s.bets.some(b=>b.status==='pending'&&b.legs.some(l=>l.event===e.id&&l.market));assert(result.winner==='void'||result.home!==undefined||!scoreRequired,'O fornecedor não enviou o marcador necessário.');if(!e.result)settle(s,e.id,result);else if(e.result===result.winner&&result.home!==undefined&&!e.scores)settle(s,e.id,result);else if(e.result!==result.winner||(result.home!==undefined&&e.scores&&(result.home!==e.scores.home||result.away!==e.scores.away))){s.feed.corrections??=[];if(!s.feed.corrections.some(x=>x.event===e.id&&x.winner===result.winner&&x.home===result.home&&x.away===result.away))s.feed.corrections.push({...result,event:e.id,at:Date.now()});}}
   Object.assign(s.feed,{configured:true,updated:Date.now(),coverage:[...new Set([...(s.feed.coverage||[]),...batch.coverage])],oddsPaused:!!batch.oddsPaused,error:batch.error||null});
 }
 async function readJson(url,headers){const r=await fetch(url,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('Fornecedor indisponível ou cobertura não suportada.');const text=await r.text();assert(Buffer.byteLength(text)<=3000000,'Resposta demasiado grande.');return JSON.parse(text);}
-export async function fetchBatch(config,usage,pending=[]){
+async function fetchPrimaryBatch(config,usage,pending=[]){
   if(config.url){const u=new URL(config.url);assert(u.protocol==='https:','O feed deve usar HTTPS.');return normalizeFeed(await readJson(u,{Authorization:`Bearer ${config.token||''}`}));}
   if(config.provider==='propline'){
     const legacy=pending.filter(e=>e.id?.startsWith('odds:'));
     assert(!legacy.length||config.key,'Mantém ODDS_API_KEY até liquidar as apostas anteriores.');
-    let old,legacyError;try{if(legacy.length)old=await fetchBatch({...config,provider:'odds-api',resultsOnly:true},usage,legacy);}catch{legacyError='Resultados antigos indisponíveis no fornecedor original.';}
+    let old,legacyError;try{if(legacy.length)old=await fetchPrimaryBatch({...config,provider:'odds-api',resultsOnly:true},usage,legacy);}catch{legacyError='Resultados antigos indisponíveis no fornecedor original.';}
     let raw,validated;try{raw=await fetchPropLine({...config,pendingEvents:pending},usage);validated=normalizeFeed(raw);}catch(error){if(old?.results.length)return {...old,oddsPaused:true,error:'PropLine indisponível; resultados anteriores atualizados.'};throw error;}
     const batch={...raw,...validated};
     if(legacyError)batch.error=legacyError;
@@ -61,20 +62,54 @@ export async function fetchBatch(config,usage,pending=[]){
     return batch;
   }
   assert(!pending.some(e=>e.id?.startsWith('propline:')),'Liquida as apostas PropLine antes de trocar de fornecedor.');
-  assert(config.key,'Fornecedor não configurado.');const leagues=config.leagues||['soccer_portugal_primeira_liga','basketball_nba'];assert(leagues.every(l=>ODDS_LEAGUES.includes(l)),'Competição sem resultados suportados.');
+  assert(config.key,'Fornecedor não configurado.');const leagues=config.leagues||['soccer_portugal_primeira_liga','basketball_nba'];
+  assert(leagues.length>0&&leagues.every(l=>ODDS_LEAGUES.includes(l))&&pending.every(e=>ODDS_LEAGUES.includes(e.providerSport)),'Competição sem resultados suportados.');
+  assert(Number.isSafeInteger(config.budget)&&config.budget>=2,'Orçamento Odds API inválido.');
   const month=new Date().toISOString().slice(0,7);if(usage.month!==month)Object.assign(usage,{month,used:0,oddsUsed:0,scoreAt:{},verified:[]});
   usage.oddsUsed??=usage.used||0;usage.scoreAt??={};usage.verified??=[];
-  const batch={events:[],results:[],coverage:[],oddsPaused:false};const oddsBudget=Math.floor(config.budget*.6);
-  const start=usage.cursor||0;const ordered=leagues.map((_,i)=>leagues[(start+i)%leagues.length]);let processed=0;
-  for(const league of ordered){
-    if(config.deadline&&Date.now()+20000>config.deadline)break;processed++;usage.cursor=(start+processed)%leagues.length;
-    const base=`https://api.the-odds-api.com/v4/sports/${league}`,headers={'x-api-key':config.key};
-    const needOdds=!config.resultsOnly&&usage.oddsUsed+3<=oddsBudget&&usage.used+5<=config.budget;
-    const needsResult=pending.some(e=>e.providerSport===league&&e.start+2*3600000<=Date.now());
-    const needScores=(needOdds&&!usage.verified.includes(league)||needsResult&&Date.now()-(usage.scoreAt[league]||0)>=3600000)&&usage.used+2<=config.budget;
-    let scores=[];if(needScores){usage.used+=2;await config.reserve?.(usage);scores=await readJson(base+'/scores/?daysFrom=3',headers);usage.scoreAt[league]=Date.now();if(!usage.verified.includes(league))usage.verified.push(league);}
-    let rows=[];if(needOdds&&usage.verified.includes(league)){usage.used+=3;usage.oddsUsed+=3;await config.reserve?.(usage);rows=await readJson(base+'/odds/?regions=eu&markets=h2h,totals,spreads&oddsFormat=decimal',headers);}else batch.oddsPaused=true;
-    const b=normalizeOdds(rows,scores);batch.events.push(...b.events);batch.results.push(...b.results);if(usage.verified.includes(league))batch.coverage.push(league.startsWith('soccer')?'football':'basketball');
+  const batch={events:[],results:[],coverage:[],invalidated:[],oddsPaused:false},oddsBudget=Math.floor(config.budget*.6);
+  const available=cost=>usage.used+cost<=config.budget&&!(config.deadline&&Date.now()+20000>config.deadline);
+  const known=config.knownEvents||pending;let successful=0;
+  function failed(){batch.error='Fornecedor parcialmente indisponível; resultados recebidos preservados.';batch.oddsPaused=true;}
+  async function readScores(league){
+    if(!available(2))return;
+    usage.used+=2;usage.scoreAt[league]=Date.now();await config.reserve?.(usage);
+    try{
+      const scores=await readJson(`https://api.the-odds-api.com/v4/sports/${league}/scores/?daysFrom=3`,{'x-api-key':config.key});
+      const b=normalizeOdds([],scores);batch.results.push(...b.results);successful++;
+      if(!usage.verified.includes(league))usage.verified.push(league);
+    }catch{failed();}
   }
-  batch.coverage=[...new Set(batch.coverage)];return batch;
+  for(const league of new Set(pending.filter(e=>e.start+2*3600000<=Date.now()).map(e=>e.providerSport)))if(Date.now()-(usage.scoreAt[league]||0)>=3600000)await readScores(league);
+  const start=(usage.cursor||0)%leagues.length,ordered=leagues.map((_,i)=>leagues[(start+i)%leagues.length]);
+  if(!config.resultsOnly)for(const league of ordered){if(!usage.verified.includes(league)&&usage.oddsUsed+3<=oddsBudget&&available(5))await readScores(league);}
+  if(!config.resultsOnly)for(const [index,league] of ordered.entries()){
+    if(usage.oddsUsed+3>oddsBudget||!available(3)){batch.oddsPaused=true;break;}
+    usage.cursor=(start+index+1)%leagues.length;
+    if(!usage.verified.includes(league)){batch.oddsPaused=true;continue;}
+    usage.used+=3;usage.oddsUsed+=3;await config.reserve?.(usage);
+    try{
+      const rows=await readJson(`https://api.the-odds-api.com/v4/sports/${league}/odds/?regions=eu&markets=h2h,totals,spreads&oddsFormat=decimal`,{'x-api-key':config.key});
+      const b=normalizeOdds(rows,[]);batch.events.push(...b.events);successful++;
+      batch.invalidated.push(...known.filter(e=>e.providerSport===league&&e.id?.startsWith('odds:')&&!b.events.some(row=>row.id===e.id)).map(e=>e.id));
+    }catch{failed();}
+  }
+  if(batch.error&&!successful)throw new Error(batch.error);
+  batch.coverage=[...new Set(leagues.filter(l=>usage.verified.includes(l)).map(l=>l.startsWith('soccer')?'football':'basketball'))];return batch;
+}
+
+export async function fetchBatch(config,usage,pending=[]){
+ const native=pending.filter(e=>e.provider==='kalshi'),primary=pending.filter(e=>e.provider!=='kalshi');
+ if(!config.kalshi&&!native.length)return fetchPrimaryBatch(config,usage,primary);
+ const batch={events:[],results:[],coverage:[],invalidated:[],oddsPaused:false},errors=[];
+ try{
+  const raw=await fetchKalshi({...config,deadline:Math.min(config.deadline||Infinity,Date.now()+15000)},usage,native),validated=normalizeFeed(raw);
+  batch.events.push(...validated.events.map((e,i)=>({...e,...raw.events[i],marketInfo:{},demo:false,result:null,homeCode:e.homeCode,awayCode:e.awayCode,homeColor:e.homeColor,awayColor:e.awayColor})));
+  batch.results.push(...raw.results);batch.invalidated.push(...raw.invalidated);batch.coverage.push(...raw.coverage);batch.oddsPaused=raw.oddsPaused;if(raw.error)errors.push(raw.error);
+ }catch{errors.push('Fonte de ténis indisponível.');}
+ if(config.url||config.proplineKey||config.key||primary.length)try{
+  const other=await fetchPrimaryBatch({...config,knownEvents:config.knownEvents?.filter(e=>e.provider!=='kalshi')},usage,primary);
+  for(const key of ['events','results','coverage','invalidated'])batch[key].push(...other[key]||[]);batch.oddsPaused||=other.oddsPaused;if(other.error)errors.push(other.error);
+ }catch{errors.push('Fornecedor de futebol/basquetebol indisponível.');}
+ batch.coverage=[...new Set(batch.coverage)];if(errors.length){batch.error=errors.join(' ');batch.oddsPaused=true;}return batch;
 }

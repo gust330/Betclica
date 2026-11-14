@@ -9,14 +9,16 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
-    "test": "node tests/engine.test.js && node tests/lifecycle.test.js && node tests/markets.test.js && node tests/auth.test.js && node tests/feed.test.js && node tests/http.test.js && node tests/storage.test.js && node tests/runtime.test.js && node tests/propline.test.js && node tests/competitions.test.js",
+    "test": "node tests/engine.test.js && node tests/lifecycle.test.js && node tests/markets.test.js && node tests/auth.test.js && node tests/feed.test.js && node tests/http.test.js && node tests/storage.test.js && node tests/runtime.test.js && node tests/propline.test.js && node tests/competitions.test.js && node tests/history.test.js && node tests/history-http.test.js && node tests/backup-cli.test.js && node tests/accounts.test.js && node tests/accounts-http.test.js && node tests/seasons-http.test.js && node tests/dates.test.js && node tests/kalshi.test.js && node tests/kalshi-feed.test.js && node tests/tennis-http.test.js",
     "check": "npm run check:syntax && npm test",
     "test:browser": "node tests/browser.mjs",
     "test:http": "node tests/http.test.js",
     "check:syntax": "node scripts/check-syntax.mjs",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate-postgres.mjs",
     "db:import": "node --env-file-if-exists=.env scripts/import-sqlite.mjs",
-    "test:postgres": "node --env-file-if-exists=.env tests/postgres.test.js"
+    "db:backup": "node --env-file-if-exists=.env scripts/database-backup.mjs backup",
+    "db:restore": "node --env-file-if-exists=.env scripts/database-backup.mjs restore",
+    "test:postgres": "node --env-file-if-exists=.env tests/postgres.test.js && node --env-file-if-exists=.env tests/backup.test.js && node --env-file-if-exists=.env tests/accounts-postgres.test.js && BETCLICA_TENNIS_POSTGRES=1 node tests/tennis-http.test.js"
   },
   "dependencies": {
     "@vercel/functions": "^3.11.2",

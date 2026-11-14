@@ -1,11 +1,14 @@
 import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
-import {createDemo,execute,snapshot,settle,expireChallenges,expireUnresolved} from './engine.js';
+import {createDemo,execute,snapshot,settle,expireChallenges,expireUnresolved,messagePage,ledgerPage,seasonHistory,activityPage} from './engine.js';
 import {upgradeState,createGroup,joinGroup,rotateInvite,startNextSeason,saveProfile,publicUser} from './leagues.js';
 import {Auth,verifyGoogleToken,sendLoginEmail} from './auth.js';
 import {fetchBatch,mergeFeed} from './feed.js';
+import {preflightKalshi,validateTennisEntry,commandTennisEvents} from './kalshi-feed.js';
 import {createSqliteStore,createPostgresStore} from './storage.js';
+import {executeOnce,pruneOperations} from './operations.js';
+import {accountData,removeAccount,accountForId,activeMembers} from './accounts.js';
 
 export function initialState(demo=true){
  const s=createDemo();if(demo){execute(s,'u3',{type:'challenge',group:'g1',stake:2000,event:'e1',outcome:'away'});const p=execute(s,'u2',{type:'pool',group:'g1',title:'O pote do clássico',format:'match',events:['e1'],entry:1000});execute(s,'u2',{type:'enter',group:'g1',id:p.id,stake:1500,picks:[{event:'e1',outcome:'home'}]});execute(s,'u4',{type:'enter',group:'g1',id:p.id,stake:2000,picks:[{event:'e1',outcome:'away'}]});}
@@ -23,39 +26,40 @@ export async function createApplication({env=process.env,store:providedStore,def
  const origin=new URL(env.PUBLIC_ORIGIN||(domain?'https://'+domain:`http://127.0.0.1:${port}`)).origin;
  if(production&&(!origin.startsWith('https://')||!env.AUTH_SECRET||env.AUTH_SECRET.length<32))throw new Error('Produção exige origem HTTPS e AUTH_SECRET estável com32 caracteres.');
  if(cloud&&!env.DATABASE_URL&&!providedStore)throw new Error('DATABASE_URL é obrigatório no Vercel.');
+ const supportEmail=String(env.SUPPORT_EMAIL||'').trim();if(supportEmail&&(supportEmail.length>254||!/^\S+@[^@\s]+\.[^@\s]+$/.test(supportEmail)))throw new Error('SUPPORT_EMAIL deve ser um email válido.');
  let store=providedStore,secret=env.AUTH_SECRET;
  if(!store){if(env.DATABASE_URL){store=await createPostgresStore(env.DATABASE_URL);}
  else{const dir=env.BANCADA_DATA_DIR||resolve(root,'data');mkdirSync(dir,{recursive:true});store=await createSqliteStore(resolve(dir,'bancada.sqlite'),initialState());await store.mutate(upgradeState);const secretFile=resolve(dir,'auth-secret');if(!secret&&!existsSync(secretFile))writeFileSync(secretFile,randomBytes(48).toString('hex'),{mode:0o600});secret||=readFileSync(secretFile,'utf8');}}
  if(!secret||secret.length<32)throw new Error('AUTH_SECRET estável é obrigatório com base de dados remota.');
  const auth=new Auth(store.db,{secret,send:sendLoginEmail});await auth.ready;
  const demoAllowed=!production&&env.ALLOW_DEMO!=='0';
- const feedConfig={url:env.SPORTS_FEED_URL,token:env.SPORTS_FEED_TOKEN,key:env.ODDS_API_KEY,budget:Number(env.ODDS_MONTHLY_BUDGET||450),leagues:env.ODDS_API_SPORTS?.split(',').map(s=>s.trim()),provider:env.SPORTS_PROVIDER||(env.PROPLINE_API_KEY?'propline':'odds-api'),proplineKey:env.PROPLINE_API_KEY,proplineBudget:Number(env.PROPLINE_DAILY_BUDGET||900),proplineLeagues:env.PROPLINE_SPORTS?.split(',').map(s=>s.trim()),proplineBook:env.PROPLINE_BOOKMAKER||'betclic_pt'};
+ const feedConfig={url:env.SPORTS_FEED_URL,token:env.SPORTS_FEED_TOKEN,key:env.ODDS_API_KEY,budget:Number(env.ODDS_MONTHLY_BUDGET||450),leagues:env.ODDS_API_SPORTS?.split(',').map(s=>s.trim()),provider:env.SPORTS_PROVIDER||(env.PROPLINE_API_KEY?'propline':'odds-api'),proplineKey:env.PROPLINE_API_KEY,proplineBudget:Number(env.PROPLINE_DAILY_BUDGET||900),proplineLeagues:env.PROPLINE_SPORTS?.split(',').map(s=>s.trim()),proplineBook:env.PROPLINE_BOOKMAKER||'betclic_pt',kalshi:env.KALSHI_TENNIS==='1',kalshiBudget:Number(env.KALSHI_DAILY_BUDGET||5000)};
  if(!['propline','odds-api'].includes(feedConfig.provider))throw new Error('SPORTS_PROVIDER inválido.');
- const configured=!!(feedConfig.url||(feedConfig.provider==='propline'?feedConfig.proplineKey:feedConfig.key));
- const config=()=>({google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),email:!!(env.RESEND_API_KEY&&env.EMAIL_FROM),demo:demoAllowed,feed:configured,production,origin});
+ const configured=!!(feedConfig.kalshi||feedConfig.url||(feedConfig.provider==='propline'?feedConfig.proplineKey:feedConfig.key));
+ const config=()=>({google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),email:!!(env.RESEND_API_KEY&&env.EMAIL_FROM),demo:demoAllowed,feed:configured,tennis:feedConfig.kalshi,tennisBudget:feedConfig.kalshiBudget,production,origin,supportEmail});
  const cookie=token=>`betclica=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${production?'; Secure':''}`;
  async function login(res,old,user,demo){await auth.logout(old);res.setHeader('Set-Cookie',cookie(await auth.createSession(user,demo)));}
  async function syncFeed(){
   const lease=await store.acquireLease('feed',120000);if(!lease)return {ok:true,busy:true};
   try{
-   let current=(await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);},lease)).state;
-   if(!configured)return {ok:true,configured:false};
-   if(Date.now()-(current.feed.attempt||0)<900000)return {ok:true,throttled:true};
+   await auth.pruneLimits();
+   let current=(await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);pruneOperations(s);},lease)).state;
+   if(!configured&&!current.events.some(e=>e.provider==='kalshi'&&!e.result&&e.settlementDeadline))return {ok:true,configured:false};
+   if(Date.now()-(current.feed.attempt||0)<720000)return {ok:true,throttled:true};
    await store.mutate(s=>{s.feed.attempt=Date.now();},lease);
    const usage=structuredClone(current.feed.usage||{});
    const ids=new Set([...current.bets.filter(b=>b.status==='pending').flatMap(b=>b.legs.map(l=>l.event)),...current.challenges.filter(c=>c.status==='matched').map(c=>c.event),...current.pools.filter(p=>p.status==='open'&&p.entries.length).flatMap(p=>p.events)]);
-   const batch=await fetchBatch({...feedConfig,knownEvents:current.events.filter(e=>e.provider==='propline'),deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,current.events.filter(e=>ids.has(e.id)&&!e.result));
+   const batch=await fetchBatch({...feedConfig,knownEvents:current.events.filter(e=>!e.demo),deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,current.events.filter(e=>ids.has(e.id)&&!e.result));
    await store.mutate(s=>{s.feed.usage=usage;mergeFeed(s,batch);},lease);return {ok:true,configured:true};
   }catch{await store.mutate(s=>{s.feed.configured=configured;s.feed.error='Sincronização indisponível: verifica cobertura, chave e orçamento. As odds antigas não aceitam entradas.';},lease).catch(()=>{});return {ok:false,error:'Sincronização indisponível.'};}
   finally{await store.releaseLease(lease.name,lease.token);}
  }
- async function maintenance(){await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);});}
+ async function maintenance(){await auth.pruneLimits();await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);pruneOperations(s);});}
  async function handler(req,res){
-  // Each invocation reads fresh state; mutations reload and lock before applying wallet changes.
-  let state=await store.read();
+  let state;
   async function mutate(fn){const r=await store.mutate(fn);state=r.state;return r.result;}
   async function accountFor(email,google){return mutate(s=>{let user=google?s.users.find(u=>u.googleSub===google.sub):s.users.find(u=>u.email===email);if(!user&&google){user=s.users.find(u=>u.email===email);if(user&&!email.endsWith('@gmail.com')&&!google.hd)throw new Error('Inicia sessão por email para usar esta conta.');}if(!user){user={id:randomUUID(),email,name:String(google?.name||email.split('@')[0]).slice(0,40),color:'lime',joined:Date.now()};user.initials=[...user.name].slice(0,2).join('').toUpperCase();s.users.push(user);}if(google)user.googleSub=google.sub;return user.id;});}
-  function myGroups(session){return state.groups.filter(g=>g.members.includes(session.user)&&!!g.demo===!!session.demo).map(g=>({id:g.id,name:g.name,members:g.members,host:g.host,demo:g.demo,season:g.season,end:g.end}));}
+  function myGroups(session){return state.groups.filter(g=>g.members.includes(session.user)&&!!g.demo===!!session.demo).map(g=>({id:g.id,name:g.name,members:activeMembers(state,g),host:g.host,demo:g.demo,season:g.season,end:g.end}));}
   function requireSession(session){if(!session){const e=new Error('Inicia sessão para continuar.');e.status=401;throw e;}}
   function getSnapshot(session,id){const g=state.groups.find(g=>g.id===id);if(!g||!!g.demo!==!!session.demo)throw new Error('Liga não encontrada.');const r=snapshot(state,session.user,id);r.account={...publicUser(state.users.find(u=>u.id===session.user)),demo:!!session.demo};r.config=config();return r;}
 
@@ -66,9 +70,13 @@ export async function createApplication({env=process.env,store:providedStore,def
  if(!allowedHosts.has(req.headers.host))return json(res,403,{error:'Host não autorizado.'});
  try{
  const url=new URL(req.url,origin);
+ if(production&&req.headers.host!==new URL(origin).host&&['GET','HEAD'].includes(req.method)&&(url.pathname==='/'||url.pathname==='/index.html'||url.pathname.startsWith('/auth/')))return redirect(res,origin+url.pathname+url.search);
+ // Each invocation reads fresh state after canonical OAuth redirects; mutations reload and lock wallet changes.
+ state=await store.read();
  if(url.pathname==='/api/cron'){if(req.method!=='GET'||!env.CRON_SECRET||!secureEqual(req.headers.authorization,`Bearer ${env.CRON_SECRET}`))return json(res,401,{error:'Não autorizado.'});const outcome=await syncFeed();return json(res,outcome.ok?200:503,outcome);}
 if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1');return json(res,200,{ok:true,service:'Betclica'});}const oldToken=req.headers.cookie?.match(/(?:^|; )betclica=([a-f0-9]{64})(?:;|$)/)?.[1];let session=await auth.session(oldToken);
  if(demoAllowed&&env.BETCLICA_AUTO_DEMO==='1'&&!session&&url.pathname.startsWith('/api/')){const token=await auth.createSession('u1',true);res.setHeader('Set-Cookie',cookie(token));session=await auth.session(token);}
+ if(session&&!state.users.some(u=>u.id===session.user&&!u.deletedAt)){await auth.logout(oldToken);res.setHeader('Set-Cookie','betclica=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(production?'; Secure':''));session=null;}
  if(req.method==='GET'&&url.pathname==='/auth/google'){
   if(!config().google)throw new Error('Google não configurado.');await auth.rate('google:'+clientIP,20,3600000);const g=await auth.googleStart();res.setHeader('Set-Cookie',`google_state=${g.state}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=600${production?'; Secure':''}`);
   const dest=new URL('https://accounts.google.com/o/oauth2/v2/auth');dest.search=new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:origin+'/auth/google/callback',response_type:'code',scope:'openid email profile',state:g.state,nonce:g.nonce,code_challenge:g.challenge,code_challenge_method:'S256'});return redirect(res,dest.toString());
@@ -80,9 +88,18 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
  }
  if(url.pathname.startsWith('/api/')){
   if(req.method==='GET'&&url.pathname==='/api/bootstrap')return json(res,200,{account:session?{...publicUser(state.users.find(u=>u.id===session.user)),demo:!!session.demo}:null,groups:session?myGroups(session):[],config:config()});
-  if(req.method==='GET'&&url.pathname==='/api/state'){requireSession(session);if(configured&&Date.now()-(state.feed.attempt||0)>=900000){if(defer)defer(syncFeed());else{await syncFeed();state=await store.read();}}const group=url.searchParams.get('group')||myGroups(session)[0]?.id;if(state.events.some(e=>!e.demo&&!e.result&&(e.settlementDeadline||e.start+48*3600000)<=Date.now()))await mutate(s=>expireUnresolved(s));if(state.challenges.some(c=>c.status==='open'&&(state.events.find(e=>e.id===c.event)?.start<=Date.now()||state.groups.find(g=>g.id===c.group)?.end<=Date.now())))await mutate(s=>expireChallenges(s));return json(res,200,getSnapshot(session,group));}
+  if(req.method==='GET'&&url.pathname==='/api/account/export'){requireSession(session);res.setHeader('Content-Disposition','attachment; filename="betclica-dados.json"');return json(res,200,accountData(state,session.user));}
+  if(req.method==='GET'&&url.pathname==='/api/state'){requireSession(session);if((configured||state.events.some(e=>e.provider==='kalshi'&&!e.result&&e.settlementDeadline))&&Date.now()-(state.feed.attempt||0)>=720000){if(defer)defer(syncFeed());else{await syncFeed();state=await store.read();}}const group=url.searchParams.get('group')||myGroups(session)[0]?.id;if(state.events.some(e=>!e.demo&&!e.result&&(e.settlementDeadline||e.start+48*3600000)<=Date.now()))await mutate(s=>expireUnresolved(s));if(state.challenges.some(c=>c.status==='open'&&(state.events.find(e=>e.id===c.event)?.start<=Date.now()||state.groups.find(g=>g.id===c.group)?.end<=Date.now())))await mutate(s=>expireChallenges(s));return json(res,200,getSnapshot(session,group));}
+  if(req.method==='GET'&&['/api/messages','/api/ledger','/api/activity','/api/history'].includes(url.pathname)){
+   requireSession(session);const group=url.searchParams.get('group');getSnapshot(session,group);
+   const before=url.searchParams.get('before')||undefined;
+   if(url.pathname==='/api/messages')return json(res,200,messagePage(state,session.user,group,before));
+   if(url.pathname==='/api/ledger')return json(res,200,ledgerPage(state,session.user,group,before));
+   if(url.pathname==='/api/activity')return json(res,200,activityPage(state,session.user,group,url.searchParams.get('type'),before));
+   return json(res,200,{history:seasonHistory(state,session.user,group,Number(url.searchParams.get('season')))});
+  }
   if(req.method!=='POST')return json(res,405,{error:'Método não permitido.'});
-  const allowedOrigins=new Set([origin,...!production?[`http://localhost:${port}`,`http://127.0.0.1:${port}`]:[]]);
+  const allowedOrigins=new Set(production?[req.headers.host===new URL(origin).host?origin:'https://'+env.VERCEL_URL]:[origin,`http://localhost:${port}`,`http://127.0.0.1:${port}`]);
   if(req.headers['x-bancada-client']!=='web'||!allowedOrigins.has(req.headers.origin))return json(res,403,{error:'Origem não autorizada.'});
   await auth.rate('request:'+clientIP,240,60000);const c=await body(req);
   if(url.pathname==='/api/auth/email'){if(!config().email)throw new Error('O serviço de email ainda não está configurado.');const request=await auth.requestCode(c.email,clientIP);return json(res,200,{request});}
@@ -90,13 +107,48 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
   if(url.pathname==='/api/auth/demo'){if(!demoAllowed)throw new Error('Demonstração desativada.');await login(res,oldToken,'u1',true);return json(res,200,{ok:true});}
   if(url.pathname==='/api/auth/logout'){await auth.logout(oldToken);res.setHeader('Set-Cookie','betclica=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');return json(res,200,{ok:true});}
   requireSession(session);
+  if(url.pathname==='/api/account/delete'){if(session.demo)throw new Error('Contas de demonstração não podem ser eliminadas.');const removed=await mutate(s=>removeAccount(s,session.user,c.confirm));await auth.revokeAccount(session.user,removed.email);res.setHeader('Set-Cookie','betclica=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(production?'; Secure':''));return json(res,200,{ok:true});}
   if(url.pathname==='/api/account'){const result=await mutate(s=>saveProfile(s,session.user,c));return json(res,200,{result});}
   if(url.pathname==='/api/profile'){if(!demoAllowed||!session.demo||!state.groups.some(g=>g.demo&&g.members.includes(c.user)))throw new Error('Perfis de demonstração indisponíveis.');await login(res,oldToken,c.user,true);return json(res,200,{ok:true});}
   if(url.pathname==='/api/groups/create'){const g=await mutate(s=>createGroup(s,session.user,{...c,demo:!!session.demo}));return json(res,200,{group:g.id});}
   if(url.pathname==='/api/groups/join'){const target=state.groups.find(g=>g.invite===c.invite);if(!target||Boolean(target.demo)!==Boolean(session.demo))throw new Error('Convite inválido para esta conta.');const g=await mutate(s=>joinGroup(s,session.user,c.invite));return json(res,200,{group:g.id});}
   if(url.pathname==='/api/groups/invite'){const g=await mutate(s=>rotateInvite(s,session.user,c.group));return json(res,200,{invite:g.invite,expires:g.inviteExpires});}
   if(url.pathname==='/api/groups/season'){const g=await mutate(s=>startNextSeason(s,session.user,c.group,c));return json(res,200,{group:g.id});}
-  if(url.pathname==='/api/command'){getSnapshot(session,c.group);const result=await mutate(s=>{expireChallenges(s);return execute(s,session.user,c);});return json(res,200,{result,state:getSnapshot(session,c.group)});}
+  if(url.pathname==='/api/command'){
+   const run=(checked=false,unavailable)=>mutate(s=>{accountForId(s,session.user);return executeOnce(s,session.user,c,()=>{
+    const g=s.groups.find(g=>g.id===c.group);if(!g||!g.members.includes(session.user)||!!g.demo!==!!session.demo)throw new Error('Liga não encontrada.');
+    if(!Number.isSafeInteger(c.season)||c.season<1)throw Object.assign(new Error('Atualiza a página antes de confirmar a época.'),{status:400,reason:'season_required',retryable:false});
+    if(c.season!==g.season)throw Object.assign(new Error('A época mudou. Atualiza os dados e revê a ação antes de confirmar.'),{status:409,reason:'season_changed',retryable:false});
+    if(unavailable)throw unavailable;
+    if(!checked){
+     const events=commandTennisEvents(s,c);
+     if(events.length){
+      // Refuse invalid/overdrawn commands before spending public-source quota.
+      // The authoritative execution still happens after preflight under a fresh lock.
+      const preview=structuredClone(s),now=Date.now();
+      for(const e of preview.events.filter(e=>events.some(row=>row.id===e.id)))Object.assign(e,{preflightAt:now,updated:now});
+      execute(preview,session.user,c);
+     }
+    }
+    validateTennisEntry(s,c,feedConfig.kalshi,checked);expireChallenges(s);return execute(s,session.user,c);
+   });});
+   let result;
+   try{result=await run();}catch(error){
+    if(!error.tennisPreflight)throw error;
+    const lease=await store.acquireLease('feed',120000);
+    if(!lease){result=await run(false,Object.assign(new Error('O feed está a atualizar. Tenta novamente dentro de instantes.'),{status:503,reason:'feed_busy',retryable:true}));}
+    else{
+     try{
+      const current=await store.read(),usage=structuredClone(current.feed.usage||{});
+      const batch=await preflightKalshi({...feedConfig,deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,current.events.filter(e=>error.ids.includes(e.id)));
+      // Quote changes and invalidations persist even when the following money command rejects.
+      await store.mutate(s=>{s.feed.usage=usage;mergeFeed(s,batch);},lease);
+     }finally{await store.releaseLease(lease.name,lease.token);}
+     result=await run(true);
+    }
+   }
+   return json(res,200,{result,state:getSnapshot(session,c.group)});
+  }
   if(url.pathname==='/api/demo/settle'){if(!demoAllowed||!session.demo||!state.events.find(e=>e.id===c.event)?.demo)throw new Error('Simulação indisponível.');await mutate(s=>settle(s,c.event,c.result));return json(res,200,{ok:true});}
   if(url.pathname==='/api/feed/sync'){if(!state.groups.some(g=>!g.demo&&g.host===session.user))throw new Error('Apenas anfitriões de ligas reais podem atualizar o feed.');if(!configured)throw new Error('Fornecedor não configurado.');const outcome=await syncFeed();state=await store.read();return json(res,outcome.ok?200:503,{feed:state.feed,...outcome});}
   return json(res,404,{error:'Operação não encontrada.'});
@@ -105,7 +157,7 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
  if(cloud)return json(res,404,{error:'Rota não encontrada.'});
  const file=resolve(root,'public','.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));if(!file.startsWith(resolve(root,'public')+'/'))return json(res,403,{error:'Acesso recusado.'});
  try{const content=readFileSync(file);res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':'no-cache'});res.end(req.method==='HEAD'?undefined:content);}catch{return json(res,404,{error:'Ficheiro não encontrado.'});}
- }catch(error){if(req.url.startsWith('/auth/'))return redirect(res,'/?login=error');json(res,error.code?503:error.status||400,{error:error.code?'Serviço temporariamente indisponível.':error instanceof SyntaxError?'Pedido inválido.':error.message});}
+ }catch(error){if(req.url.startsWith('/auth/'))return redirect(res,'/?login=error');json(res,error.code?503:error.status||400,{error:error.code?'Serviço temporariamente indisponível.':error instanceof SyntaxError?'Pedido inválido.':error.message,...error.reason?{reason:error.reason,retryable:error.retryable}: {}});}
  }
  return {handler,syncFeed,maintenance,store,close:()=>store.close()};
 }

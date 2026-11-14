@@ -1,6 +1,6 @@
 # Betclica on Vercel
 
-The code supports Vercel Functions and managed Postgres. The approved interface, logo and virtual EUR rules are preserved. Actual account connection, database provisioning, import and publication have not happened yet.
+The code supports Vercel Functions and managed Postgres. The approved interface, logo and virtual EUR rules are preserved. The user has deployed https://betclica.vercel.app with Supabase Postgres. This guide also covers a fresh installation; credentialed sign-in/provider acceptance is tracked separately in [READINESS.md](READINESS.md).
 
 ## Architecture
 
@@ -77,9 +77,9 @@ Verify the deployed URL, rather than treating a build as runtime proof:
 
 ## Refresh scheduling and limits
 
-The included daily cron runs in the `03:00–03:59 UTC` window on Vercel Hobby; minute-level timing is not guaranteed. Hobby cron only permits daily jobs, so this alone cannot keep odds current every 15 minutes. Active users trigger a refresh at most every 15 minutes; prices expire after 15 minutes and old markets refuse new bets. Without users or a frequent scheduler, results/refunds wait for the next invocation.
+The included daily cron runs in the `03:00–03:59 UTC` window on Vercel Hobby; minute-level timing is not guaranteed. Hobby cron only permits daily jobs, so this alone cannot keep odds current every 15 minutes. Active users trigger a refresh at most every 12 minutes; prices expire after 15 minutes and old markets refuse new bets. Without users or a frequent scheduler, results/refunds wait for the next invocation.
 
-For unattended updates, use either a plan allowing frequent cron (change `schedule` to `*/15 * * * *`), or an external scheduler calling `GET https://YOUR-DOMAIN/api/cron` every 15 minutes with `Authorization: Bearer CRON_SECRET`. Keep that secret in the scheduler's secret store. Retries/concurrent calls are lease-protected. Cloud previews must not schedule against production data. Do not increase provider budgets or buy plans implicitly.
+For unattended updates, use either a plan allowing frequent cron (change `schedule` to `*/12 * * * *`), or an external scheduler calling `GET https://YOUR-DOMAIN/api/cron` every 12 minutes with `Authorization: Bearer CRON_SECRET`. Keep that secret in the scheduler's secret store. Retries/concurrent calls are lease-protected. Cloud previews must not schedule against production data. Do not increase provider budgets or buy plans implicitly.
 
 Official limits and behavior: [Vercel cron pricing](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing), [cron security](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs), [function continuation](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package), [request headers](https://vercel.com/docs/headers/request-headers).
 
@@ -92,4 +92,6 @@ npm run test:browser
 
 `npm run test:postgres` additionally requires a **disposable local Postgres database** in `TEST_DATABASE_URL`, on localhost with a database name ending in `_test`. It replaces only its `betclica_*` test tables. It checks concurrent wallet changes, transaction rollback, one-use login codes, atomic rate limits, leases, cold application instances, function route aliases and SQLite import refusal/preservation. Never point it at user data.
 
-No credentialed cloud acceptance or public URL is claimed until the connection, provisioning and deployment steps above have actually succeeded.
+It also tests consistent backups and exact recovery into an empty target. Operator commands `npm run db:backup` and `npm run db:restore -- FILE` are described in [RECOVERY.md](RECOVERY.md); restore is a dry run until `--apply` is explicit. Keep `AUTH_SECRET` separately and rehearse recovery before wider use.
+
+The public deployment health has been checked. Live sign-in, provider settlement and physical-phone acceptance remain separate checks; see [the launch checklist](LAUNCH.md).

@@ -1,3 +1,32 @@
+# Current readiness checkpoint — 2026-11-14
+
+> **Resumed2026-11-14.** Native ATP/WTA integration is implemented. Full syntax/backend:126 tests pass; existing3 Postgres checks and final9 tennis Postgres cases pass. 37 browser workflows pass with zero runtime errors; independent tennis review completed with its cadence defect fixed/rechecked. Production remains earlier code. Details: [TENNIS.md](TENNIS.md), [HANDOFF.md](HANDOFF.md).
+
+
+Worktree: `polish/public-readiness`, base `5cb0385`; readiness changes remain local and uncommitted. This checkpoint is not a public-release certification.
+
+- `npm run check`: JavaScript syntax and126 backend/CLI regression tests pass. Isolated SQLite, fixture Google/email/provider transport; no real emails or authenticated sports calls.
+- `npm run test:postgres`:3 existing real Postgres17 checks plus9 final tennis transaction cases pass on a disposable localhost database: concurrent wallet/auth/lease/import/replay behavior, exact backup/restore, and account removal fencing an in-flight authenticated duplicate command/late-created session. No Supabase user data is used.
+- `npm run test:browser`:37 Chrome workflow checks pass on an isolated SQLite database. Added lost accepted-response retry (one ticket/debit),40-character unbroken names,60-character league names, long competition labels, seven fixture dates,120 chat messages and reply context, older ticket/wallet pages, settled social histories, archives and explicit signed-in invite confirmation, actual account JSON download, mobile host handover/removal and cached older-chat redaction.
+- Screenshot inspection of games/ranking/chat found a composer/dock overlap after the initial assertions were green. Its new geometry regression failed before the layout correction and passed afterward. Long competition wrapping also has a reproduced failing/passing regression. Current screenshots: `shots/stress-games.png`, `shots/stress-league.png`, `shots/stress-chat.png` and existing portrait/landscape frames. These are not real-device proof.
+- Request replay uses the same Postgres state transaction as the accepted action; immutable payload/actor binding, expiry/conflict/cap and real concurrent duplicate checks pass. Other members' prediction-pool picks remain hidden until lock. Paginated snapshots preserve full saved seasons.
+- Provider regressions cover one-sided market orientation, contradictory participant IDs, successful result preservation during quote outages, removed leagues/markets, pending-event aliases and result priority. Polling defaults to12 minutes while quote expiry remains15 minutes. Actual bookmaker/score acceptance is pending.
+- `git diff --check` passes. Backup CLI tests reject malformed files and avoid echoing arguments; recovery is dry-run by default and refuses occupied destinations/corrupt snapshots.
+
+Season/history review fixes: the archive API now projects only the requesting member's sportsbook tickets and ledger, while stored archives retain every participant's records. Browser caches reset on both refresh and command response when the season changes. Every new command carries the displayed season before its operation hash; under the state lock, new stale/missing-season requests are rejected before execution, while an accepted old operation replays safely. Three new HTTP regressions cover missing/stale commands, a gated request spanning rollover with no debit and accepted replay followed by a valid current-season bet. The browser recovered a lost accepted season2 bet after rollover to3, identified the old confirmation, cleared stale UI and left the new bankroll untouched. Foreign membership is checked before season details. Reviewer independently rechecked the focused fixes and five test files; root full backend/PG/browser evidence is separate.
+
+Account lifecycle verification:4 domain and4 HTTP tests cover own-data export (including archived records, eligibility, audits and boosts), host handover/invite rotation, identity/chat/archive/cached-result scrubbing, other members' balances and pending anonymous payouts, correction replay, blocked premature rollover, old sessions/failed cleanup/stale commands and fresh-ID re-registration. The browser's old-chat cache regression failed before the visible-message correction and passed afterward. Phone profile/removal screenshots inspected. No production accounts were removed. Fresh focused review completed and rechecked its fixes; no remaining blocker was confirmed in that review.
+
+Public read-only checks returned200 from `/healthz` and `/api/bootstrap`, with productiontrue, Google/feed configured and email disabled. This does not establish successful real sign-in or provider settlement. The readiness branch has not changed the deployed app.
+
+Native continuation also verified fresh public ATP/WTA discovery/entry chains/final pairs, a UI/server mixed accumulator with synthetic native transport, original rule disclosures and source diagnostics. All23 focused cases independently pass after fixing the alternate-tour refresh gap. Runtime `npm audit --omit=dev --json` reports zero advisories. Final full backend log `/tmp/betclica-tennis-reviewed-check.log`; browser `/tmp/betclica-tennis-final-browser.log`;3 existing Postgres checks `/tmp/betclica-tennis-postgres.log` plus9 final tennis cases `/tmp/betclica-tennis-final-postgres.log`.
+
+Still required for the full goal: deployed native tennis match-through-result/cancellation acceptance, credentialed football/basketball/OAuth acceptance, operator contact/backup retention/removal-register handling, physical iPhone/Android keyboard/accessibility checks, off-machine retention/recovery rehearsal, final review and publication. See [READINESS.md](READINESS.md), [LAUNCH.md](LAUNCH.md) and [RECOVERY.md](RECOVERY.md).
+
+---
+
+The dated entries below are historical checkpoints, not the current deployment/configuration state.
+
 # Competition refinements — 2026-11-14
 
 - Syntax +64 backend tests pass;22 Chrome browser checks pass. The new browser fixture keeps a raw soccer_uefa_champs_league value in storage and verifies the heading displays UEFA Champions League without overflow at320px. Existing mobile dock/account/betting flows still pass.

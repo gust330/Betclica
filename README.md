@@ -19,7 +19,7 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173) and choose **Experimentar a 
 
 ## What’s different
 
-Betclica is built around a private friend group rather than a public sportsbook: members share a virtual bankroll, place individual picks, challenge one another or enter group pools, then follow profit rankings and discuss tickets in the same app. The local version uses SQLite; Vercel uses managed Postgres so accounts and balances persist across function instances. It is a small self-hostable app, not a real-money betting service or high-volume sportsbook.
+Betclica is built around a private friend group rather than a public sportsbook: each member receives a virtual bankroll, place individual picks, challenge one another or enter group pools, then follow profit rankings and discuss tickets in the same app. The local version uses SQLite; Vercel uses managed Postgres so accounts and balances persist across function instances. It is a small self-hostable app, not a real-money betting service or high-volume sportsbook.
 
 ## Features
 
@@ -27,15 +27,18 @@ Betclica is built around a private friend group rather than a public sportsbook:
 - Singles and accumulators, friend challenges, single-match pools and matchday pools.
 - Virtual EUR wallets, exact-cent settlement, profit rankings, rewards, seasons and group chat.
 - Email-code or Google sign-in integrations and private, invite-based leagues.
+- Account data download, host handover and identity/chat removal that preserves anonymous shared accounting.
 - Mobile layout with a horizontal dock, portrait and landscape support, and reduced-motion settings.
 
-Live sports coverage depends on provider credentials and supported score data. The PropLine and The Odds API adapters cover selected football and basketball leagues; PropLine also supports the UEFA club competitions with verified90-minute settlement. Tennis requires a compatible normalized feed. See [coverage and account setup](docs/SETUP.md).
+Live sports coverage depends on provider credentials and supported score data. The PropLine and The Odds API adapters cover selected football and basketball leagues; PropLine also supports the UEFA club competitions with verified90-minute settlement. Optional native ATP/WTA tennis uses public Kalshi match-winner contracts, with fresh entry checks and finalized-contract settlement; enable it separately after acceptance. A compatible normalized feed is another option. See [tennis rules and setup](docs/TENNIS.md). See [coverage and account setup](docs/SETUP.md).
 
 ## Status and licence
 
 This is an early, privately developed project. The deployed health endpoint is verified, while credentialed sign-in and sports-feed acceptance remain pending. There is no licence file; the project is not offered under an open-source licence.
 
 See [PropLine setup, quotas and combining providers](docs/PROPLINE.md).
+
+Ongoing launch work and verified gaps are tracked in the [readiness matrix](docs/READINESS.md). The [launch checklist](docs/LAUNCH.md) collects credential, account, real-result and phone acceptance steps. [Backup and recovery](docs/RECOVERY.md) includes a dry run and refusal to overwrite an occupied database.
 
 ## Vercel setup
 
@@ -49,3 +52,5 @@ npm run test:browser
 ```
 
 Browser checks require `/usr/bin/google-chrome`. Postgres integration checks are separate; they require a disposable local test database. See [verification notes](docs/VERIFICATION.md).
+
+[Account data and removal](docs/PRIVACY.md) explains what is removed, what accounting remains and why older backups need removal reconciliation.

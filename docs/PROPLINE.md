@@ -22,9 +22,9 @@ Only final integer-score results and explicit cancellations settle. Postponed, i
 
 ## Budget and refresh
 
-PropLine advertises 1,000 requests per UTC day, game scores included (https://prop-line.com/pricing). Betclica defaults to900, reserving40% for results. Usage is persisted under the shared database lease before each request; daily quota headers and Retry-After are honored. Bulk calls are per league, not per user or match. With two leagues at15-minute refresh, two requests each is an upper estimate of384/day; three leagues is576/day, excluding other usage, failures and retries. Free allowance is finite and provider policy can change.
+PropLine advertises 1,000 requests per UTC day, game scores included (https://prop-line.com/pricing). Betclica defaults to900, reserving40% for results. Usage is persisted under the shared database lease before each request; daily quota headers and Retry-After are honored. Bulk calls are per league, not per user or match. With two leagues at12-minute refresh, two requests each is an upper estimate of480/day; three leagues is720/day, excluding other usage, failures and retries. Free allowance is finite and provider policy can change.
 
-Active users trigger refresh at most every15minutes. Vercel Hobby's daily cron does not provide unattended15-minute polling: configure an eligible cron plan or external scheduler with the CRON_SECRET bearer header. Provider failures remain visible; stale odds close. Increasing the app's configured budget does not purchase a plan.
+Active users trigger refresh at most every12minutes. Vercel Hobby's daily cron does not provide unattended12-minute polling: configure an eligible cron plan or external scheduler with the CRON_SECRET bearer header. Provider failures remain visible; stale odds close. Increasing the app's configured budget does not purchase a plan.
 
 ## Can multiple APIs increase free coverage?
 
@@ -65,7 +65,7 @@ All match headings, featured cards, event sheets and search use original competi
 | basketball_nba | NBA |
 | basketball_euroleague | EuroLeague |
 
-The older soccer_uefa_champs_league key is accepted as an alias of soccer_uefa_champions_league. Choose competitions using PROPLINE_SPORTS; existing Vercel environment values do not change when code is deployed. Recommended initial value: Liga Portugal + Champions League + NBA as in the block above. A larger configured catalogue rotates under the existing function deadline and900-request budget: not every league is guaranteed fresh each15-minute cycle. Start with three; increasing catalogue size does not increase the free allowance. Bookmaker coverage still controls whether quotes exist. No live PropLine key is configured locally as of this change, so canonical competition/bookmaker acceptance remains pending.
+The older soccer_uefa_champs_league key is accepted as an alias of soccer_uefa_champions_league. Choose competitions using PROPLINE_SPORTS; existing Vercel environment values do not change when code is deployed. Recommended initial value: Liga Portugal + Champions League + NBA as in the block above. A larger configured catalogue rotates under the existing function deadline and900-request budget: not every league is guaranteed fresh each12-minute cycle. Start with three; increasing catalogue size does not increase the free allowance. Bookmaker coverage still controls whether quotes exist. No live PropLine key is configured locally as of this change, so canonical competition/bookmaker acceptance remains pending.
 
 ### UEFA settlement
 

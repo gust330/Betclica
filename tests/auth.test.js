@@ -13,6 +13,13 @@ test('five wrong guesses consume code and sending is rate limited',async()=>{
  for(let i=0;i<5;i++)await assert.rejects(()=>auth.verifyCode(id,'wrong'));
  await assert.rejects(()=>auth.verifyCode(id,sent[0].code));await assert.rejects(()=>auth.requestCode('friend@example.com','ip'));
 });
+test('expired rate limits are removed without resetting an active counter',async t=>{
+ const {auth}=build();let now=1000;t.mock.method(Date,'now',()=>now);
+ await auth.rate('expired',1,10);await auth.rate('active',2,1000);now=1020;
+ await auth.pruneLimits();assert.equal((await auth.db.query('SELECT count(*) AS count FROM auth_limits')).rows[0].count,1);
+ await auth.rate('active',2,1000);await assert.rejects(()=>auth.rate('active',2,1000));
+ await auth.rate('expired',1,10);
+});
 test('expired sessions and unsigned Google tokens are rejected',async()=>{
  const {auth}=build();const token=await auth.createSession('real1',false);await auth.db.query('UPDATE sessions SET expires=0');assert.equal(await auth.session(token),null);
  await assert.rejects(()=>verifyGoogleToken('eyJhbGciOiJub25lIn0.e30.','client','nonce'));

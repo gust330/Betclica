@@ -10,6 +10,8 @@ export class Auth {
     const {rows}=await this.db.query('INSERT INTO auth_limits(key,count,reset) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN auth_limits.reset<=? THEN 1 ELSE auth_limits.count+1 END,reset=CASE WHEN auth_limits.reset<=? THEN excluded.reset ELSE auth_limits.reset END RETURNING count',[k,now+window,now,now]);
     if(Number(rows[0].count)>max)throw new Error('Demasiadas tentativas. Aguarda antes de repetir.');
   }
+  async pruneLimits(){await this.ready;const now=Date.now();await this.db.query('DELETE FROM auth_limits WHERE reset<=?',[now]);for(const table of ['sessions','codes','oauth'])await this.db.query(`DELETE FROM ${table} WHERE expires<=?`,[now]);}
+  async revokeAccount(user,email){await this.ready;await this.db.query('DELETE FROM sessions WHERE user=?',[user]);if(email)await this.db.query('DELETE FROM codes WHERE email=?',[email]);}
   async requestCode(input,ip){
     await this.ready;const email=String(input||'').trim().toLowerCase();if(email.length>254||!/^\S+@[^@\s]+\.[^@\s]+$/.test(email))throw new Error('Introduz um email válido.');
     await this.rate('send-ip:'+ip,20,3600000);await this.rate('send-email:'+email,1,60000);

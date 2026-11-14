@@ -1,5 +1,7 @@
 # Betclica — private virtual sportsbook
 
+> Original design-stage decisions. Later the user created GitHub/Vercel production; the delivery-status paragraphs below are historical. Current evidence and remaining work are in [READINESS.md](READINESS.md). The approved visual identity and virtual-EUR rules still apply.
+
 Software / product UI. Name chosen by the user. Portuguese (Portugal), EUR virtual currency, dark charcoal and lime. References are the four screenshots supplied in the conversation, never embedded as the app itself.
 
 ## Agreed product

@@ -61,3 +61,15 @@ This is an integration contract, not a claim that a free tennis service is conne
 [Vercel deployment and SQLite import](VERCEL.md) is the supported cloud path. The deployed entry point is `api/handler.js`; `src/server.js` remains the standalone local launcher. Production requires a stable `AUTH_SECRET`, managed Postgres `DATABASE_URL`, HTTPS origin and protected `CRON_SECRET`. Demo login is disabled automatically on Vercel.
 
 The user has authorized migration and deployment, but the Vercel plugin/account connection and cloud database are still missing. No public deployment, real Google/email/provider acceptance, or physical-phone acceptance has been completed.
+
+## Command confirmations and season changes
+
+The web client sends the current `/api/state` group's `season` on every `/api/command`, plus an `operation` with a UUIDv4 `id` and integer millisecond `createdAt`. Reuse the complete original payload/envelope after an interrupted response. The server binds the actor and full payload, retains accepted confirmations for24 hours and never runs an accepted operation twice. Conflicting IDs/payloads are refused.
+
+For a new operation, membership and the displayed season are checked against locked current state. A missing/invalid season returns400; a changed season returns409 `season_changed`, with no new entry/debit. An already accepted operation may return its original result after rollover alongside current state. The UI clears stale caches and distinguishes that old confirmation. Do not automatically resubmit an old request into a new season.
+
+Deploy the matching client/server together and reload open tabs after this protocol update. Old tabs receive an instruction to refresh. No account reset or database migration is needed.
+
+## Native tennis alongside football/basketball
+
+Optional `KALSHI_TENNIS=1` adds public ATP/WTA singles without another key. `KALSHI_DAILY_BUDGET=5000` is an internal cap with a40% result reserve, not a provider limit entitlement. Review [native rules, diagnostics and evidence](TENNIS.md) and complete [launch acceptance](LAUNCH.md) before enabling it for friends. PropLine/Odds API remain the football/basketball source; their tennis endpoints are not used.

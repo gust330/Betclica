@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { payoutCents } from '../public/money.js';
 import {selectionLabel,normalizeResult,legOutcome} from '../public/markets.js';
 import {proposeCorrection,proposePromotion,governanceVote} from './governance.js';
+import {accountForId,activeMembers,transferHost} from './accounts.js';
 
 const fail = (condition, message) => { if (!condition) throw new Error(message); };
 const id = () => randomUUID();
-const visibleUser = u => ({id:u.id,name:u.name,initials:u.initials,color:u.color,title:u.title||''});
+const visibleUser = u => ({id:u.id,name:u.name,initials:u.initials,color:u.color,title:u.title||'',deleted:!!u.deletedAt});
 export function createDemo(now = Date.now()) {
   const users = [ ['u1','Gustavo','GU','lime'], ['u2','Inês','IN','coral'], ['u3','Miguel','MI','blue'], ['u4','Beatriz','BE','mint'], ['u5','Diogo','DI','gold'], ['u6','Rita','RI','rose'] ].map(([id,name,initials,color])=>({id,name,initials,color}));
   const group = (gid,name,members) => ({id:gid,name,members,host:'u1',start:now,end:now+30*86400000,bankroll:100000,rescueAmount:25000,rescueCount:2,rescueThreshold:1000,invite:id(),demo:true});
@@ -29,12 +30,13 @@ export function createDemo(now = Date.now()) {
   return {version:1,users,groups,wallets,events,bets:[],challenges:[],pools:[],messages:[{id:id(),group:'g1',user:'u2',text:'O clássico merece um palpite. Quem alinha?',at:now-720000,reactions:{},reply:null},{id:id(),group:'g1',user:'u3',text:'Já estou a estudar as odds 👀',at:now-540000,reactions:{},reply:null}],ledger,votes:[],boosts:[],feed:{configured:false,updated:null,error:null}};
 }
 function member(s,user,group) {
+  accountForId(s,user);
   const g=s.groups.find(g=>g.id===group); fail(g?.members.includes(user),'Não pertences a esta liga.'); return g;
 }
 function active(g) { fail(!g.closed && Date.now()<g.end,'A época terminou. As apostas pendentes serão liquidadas.'); }
 function eventFor(s,e) { const event=s.events.find(x=>x.id===e); fail(event,'Jogo não encontrado.'); return event; }
-function openEvent(s,e) { const event=eventFor(s,e);fail(!event.settlementDeadline||(event.start<event.settlementDeadline&&Date.now()<event.settlementDeadline),'Encontro adiado para além do prazo de liquidação. Entradas suspensas.'); fail(!event.result && event.start>Date.now(),'Este jogo já não aceita apostas.'); fail(event.demo || Date.now()-event.updated<15*60000,'Odds desatualizadas. Aguarda a atualização.'); return event; }
-function pick(s,leg) { const e=openEvent(s,leg.event); fail(Object.hasOwn(e.outcomes,leg.outcome),'Resultado inválido.');if(leg.odds!==undefined)fail(leg.odds===e.outcomes[leg.outcome],'As odds mudaram. Remove a seleção e volta a escolhê-la.'); return {...leg,odds:e.outcomes[leg.outcome],label:`${e.home} × ${e.away}`,selection:selectionLabel(e,leg.outcome),deadline:e.demo?null:e.settlementDeadline||e.start+48*3600000,market:e.marketInfo?.[leg.outcome]||null}; }
+function openEvent(s,e) { const event=eventFor(s,e);if(event.provider==='kalshi')fail(event.preflightAt&&Date.now()-event.preflightAt<30000&&event.start>Date.now()+60000,'Confirma o estado e as odds de ténis antes da entrada.');fail(!event.settlementDeadline||(event.start<event.settlementDeadline&&Date.now()<event.settlementDeadline),'Encontro adiado para além do prazo de liquidação. Entradas suspensas.'); fail(!event.result && event.start>Date.now(),'Este jogo já não aceita apostas.'); fail(event.demo || Date.now()-event.updated<15*60000,'Odds desatualizadas. Aguarda a atualização.'); return event; }
+function pick(s,leg) { const e=openEvent(s,leg.event); fail(Object.hasOwn(e.outcomes,leg.outcome),'Resultado inválido.');if(leg.odds!==undefined&&leg.odds!==e.outcomes[leg.outcome])throw Object.assign(new Error('As odds mudaram. Remove a seleção e volta a escolhê-la.'),{status:409,reason:'odds_changed',retryable:false}); return {...leg,odds:e.outcomes[leg.outcome],label:`${e.home} × ${e.away}`,selection:selectionLabel(e,leg.outcome),deadline:e.demo?null:e.settlementDeadline||e.start+48*3600000,market:e.marketInfo?.[leg.outcome]||null,...e.provider==='kalshi'?{source:'Kalshi',tennisRule:e.tennisRule,contract:structuredClone(e.contracts[leg.outcome])}: {}}; }
 function cash(s,user,group,amount,kind,label) { const w=s.wallets[group][user]; fail(Number.isSafeInteger(amount)&&Number.isSafeInteger(w.cash+amount),'Montante inválido.'); fail(amount>=0||w.cash+amount>=0,'Saldo insuficiente.'); w.cash+=amount; s.ledger.push({id:id(),group,user,amount,kind,label,at:Date.now()}); }
 function markDeadline(s,event){const e=eventFor(s,event);if(!e.demo)e.settlementDeadline??=e.start+48*3600000;}
 function stakeValid(stake) { fail(Number.isSafeInteger(stake)&&stake>0&&stake<=100000000,'Introduz um valor válido, em cêntimos inteiros.'); }
@@ -49,9 +51,49 @@ function modeProfit(s,user,group){
  const pools=s.pools.filter(p=>p.group===group&&p.status==='settled').reduce((a,p)=>a+(p.payments?.[user]||0)-p.entries.filter(e=>e.user===user).reduce((n,e)=>n+e.stake,0),0);
  return {sportsbook,friends,pools};
 }
+function pageRows(rows,before,reverse=false){
+  const end=before===undefined||before===null?rows.length:rows.findIndex(row=>row.id===before);
+  fail(end>=0,'A página de histórico já não está disponível.');
+  const first=Math.max(0,end-50),page=rows.slice(first,end);
+  return {rows:reverse?page.slice().reverse():page,page:{hasMore:first>0,before:page[0]?.id||null}};
+}
+function receiptContext(s,g,messages){
+  const wanted=new Set(messages.map(m=>m.receipt).filter(Boolean));
+  return [...s.bets.filter(b=>b.group===g.id),...(g.history||[]).flatMap(h=>h.bets||[])].filter(b=>wanted.has(b.id));
+}
+export function messagePage(s,user,group,before){
+  const g=member(s,user,group),all=s.messages.filter(m=>m.group===group),page=pageRows(all,before);
+  const shown=new Set(page.rows.map(m=>m.id)),replies=new Set(page.rows.map(m=>m.reply).filter(Boolean));
+  const replyContext=all.filter(m=>replies.has(m.id)&&!shown.has(m.id));
+  return {messages:page.rows,replyContext,receipts:receiptContext(s,g,[...page.rows,...replyContext]),messagePage:page.page};
+}
+export function ledgerPage(s,user,group,before){
+  member(s,user,group);const page=pageRows(s.ledger.filter(l=>l.group===group&&l.user===user),before,true);
+  return {ledger:page.rows,ledgerPage:page.page};
+}
+export function seasonHistory(s,user,group,season){
+  const g=member(s,user,group);fail(Number.isSafeInteger(season)&&season>0,'Época inválida.');
+  const history=(g.history||[]).find(h=>h.season===season);fail(history,'Época não encontrada.');return {...history,bets:history.bets.filter(b=>b.user===user),ledger:history.ledger.filter(l=>l.user===user)};
+}
+function visiblePool(s,p,user){
+  const events=p.events.map(id=>eventFor(s,id)),revealAt=Math.min(...events.map(e=>e.start));
+  const hidden=p.status==='open'&&revealAt>Date.now()&&!events.some(e=>e.result);
+  return {...p,picksRevealAt:revealAt,entries:p.entries.map(entry=>hidden&&entry.user!==user?{...entry,picks:[],picksHidden:true}:{...entry,picksHidden:false})};
+}
+export function activityPage(s,user,group,type,before){
+  member(s,user,group);fail(['bets','challenges','pools'].includes(type),'Histórico inválido.');
+  const records=s[type].filter(row=>row.group===group&&(type!=='bets'||row.user===user));
+  const active=type==='bets'?row=>row.status==='pending':type==='challenges'?row=>['open','matched'].includes(row.status):row=>row.status==='open';
+  const page=pageRows(records.filter(row=>!active(row)),before,true);
+  return {type,records:page.rows.map(row=>type==='pools'?visiblePool(s,row,user):row),activityPage:page.page};
+}
 export function snapshot(s,user,group) {
-  const g=member(s,user,group); const ranking=g.members.map(uid=>{const w=s.wallets[group][uid],reserved=assets(s,uid,group); return {...visibleUser(s.users.find(u=>u.id===uid)),...w,reserved,byMode:modeProfit(s,uid,group),profit:w.cash+reserved-g.bankroll-w.grants};}).sort((a,b)=>b.profit-a.profit||a.id.localeCompare(b.id));
-  return {user,group:{...g,invite:g.host===user?g.invite:undefined},groups:s.groups.filter(g=>g.members.includes(user)).map(g=>({id:g.id,name:g.name,members:g.members,host:g.host,season:g.season,demo:g.demo})),users:s.users.filter(u=>g.members.includes(u.id)).map(visibleUser),awards:(s.awards||[]).filter(a=>a.group===group),me:ranking.find(u=>u.id===user),ranking,events:s.events.filter(e=>Boolean(e.demo)===Boolean(g.demo)), bets:s.bets.filter(b=>b.group===group),challenges:s.challenges.filter(c=>c.group===group),pools:s.pools.filter(p=>p.group===group),messages:s.messages.filter(m=>m.group===group),receipts:[...g.history?.flatMap(h=>h.bets)||[],...s.bets.filter(b=>b.group===group)],ledger:s.ledger.filter(l=>l.group===group&&l.user===user).slice(-100).reverse(),votes:s.votes.filter(v=>v.group===group),promotion:promotionFor(g),boostUsed:s.boosts.includes(promotionKey(g,user)),feed:s.feed};
+  const g=member(s,user,group); const ranking=activeMembers(s,g).map(uid=>{const w=s.wallets[group][uid],reserved=assets(s,uid,group); return {...visibleUser(s.users.find(u=>u.id===uid)),...w,reserved,byMode:modeProfit(s,uid,group),profit:w.cash+reserved-g.bankroll-w.grants};}).sort((a,b)=>b.profit-a.profit||a.id.localeCompare(b.id));
+  const pages=Object.fromEntries(['bets','challenges','pools'].map(type=>[type,activityPage(s,user,group,type)]));
+  const recent=Object.fromEntries(Object.entries(pages).map(([type,page])=>{const current=s[type].filter(row=>row.group===group&&(type!=='bets'||row.user===user)&&(type==='bets'?row.status==='pending':type==='challenges'?['open','matched'].includes(row.status):row.status==='open'));return [type,[...current,...page.records.slice().reverse()]];}));
+  const history=(g.history||[]).map(({season,name,start,end,bankroll,ranking})=>({season,name,start,end,bankroll,ranking}));
+  const chatAuthors=new Set(s.messages.filter(m=>m.group===group).map(m=>m.user));
+  return {user,group:{...g,members:activeMembers(s,g),history,invite:g.host===user?g.invite:undefined},groups:s.groups.filter(g=>g.members.includes(user)).map(g=>({id:g.id,name:g.name,members:activeMembers(s,g),host:g.host,season:g.season,demo:g.demo})),users:s.users.filter(u=>g.members.includes(u.id)||u.deletedAt&&chatAuthors.has(u.id)).map(visibleUser),awards:(s.awards||[]).filter(a=>a.group===group),me:ranking.find(u=>u.id===user),ranking,events:s.events.filter(e=>Boolean(e.demo)===Boolean(g.demo)), bets:recent.bets,challenges:recent.challenges,pools:recent.pools.map(p=>visiblePool(s,p,user)),activityPages:Object.fromEntries(Object.entries(pages).map(([type,page])=>[type,page.activityPage])),...messagePage(s,user,group),...ledgerPage(s,user,group),votes:s.votes.filter(v=>v.group===group),promotion:promotionFor(g),boostUsed:s.boosts.includes(promotionKey(g,user)),feed:s.feed};
 }
 export function execute(s,user,c) {
   const g=member(s,user,c.group); const group=c.group;
@@ -103,12 +145,13 @@ export function execute(s,user,c) {
     const m={id:id(),group,user,text,reply:c.reply||null,receipt:c.receipt||null,reactions:{},at:Date.now()};s.messages.push(m);return m;
   }
   if(c.type==='react') {
-    fail(['🔥','👏','😂','💚'].includes(c.emoji),'Reação inválida.');const m=s.messages.find(m=>m.id===c.id&&m.group===group);fail(m,'Mensagem não encontrada.');const set=new Set(m.reactions[c.emoji]||[]);set.has(user)?set.delete(user):set.add(user);m.reactions[c.emoji]=[...set];return m;
+    fail(['🔥','👏','😂','💚'].includes(c.emoji),'Reação inválida.');const m=s.messages.find(m=>m.id===c.id&&m.group===group);fail(m&&!m.removed,'Mensagem não encontrada ou removida.');const set=new Set(m.reactions[c.emoji]||[]);set.has(user)?set.delete(user):set.add(user);m.reactions[c.emoji]=[...set];return m;
   }
   if(c.type==='propose') {
     fail(g.host===user,'Só o anfitrião pode propor alterações.');const changes={};for(const key of ['rescueAmount','rescueCount','rescueThreshold']) if(Object.hasOwn(c.changes||{},key)){fail(Number.isSafeInteger(c.changes[key])&&c.changes[key]>=0&&c.changes[key]<=10000000,'Regra inválida.');changes[key]=c.changes[key];}
-    fail(Object.keys(changes).length>0,'Sem alterações.');const v={id:id(),group,user,changes,eligible:[...g.members],yes:[user],expires:Date.now()+48*3600000,status:'pending'};if(v.yes.length>v.eligible.length/2){Object.assign(g,changes);v.status='approved';}s.votes.push(v);return v;
+    fail(Object.keys(changes).length>0,'Sem alterações.');const v={id:id(),group,user,changes,eligible:activeMembers(s,g),yes:[user],expires:Date.now()+48*3600000,status:'pending'};if(v.yes.length>v.eligible.length/2){Object.assign(g,changes);v.status='approved';}s.votes.push(v);return v;
   }
+  if(c.type==='transferHost')return transferHost(s,user,group,c.target);
   if(c.type==='correction')return proposeCorrection(s,user,c);
   if(c.type==='promotion')return proposePromotion(s,user,c);
   if(c.type==='vote'&&s.votes.some(v=>v.id===c.id&&v.group===group&&v.kind))return governanceVote(s,user,c);

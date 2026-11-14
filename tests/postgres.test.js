@@ -3,6 +3,7 @@ import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import
 import {createPostgresStore,createSqliteStore} from '../src/storage.js';
 import {initialState,createApplication} from '../src/application.js';
 import {Auth} from '../src/auth.js';import {importSqlite} from '../scripts/import-sqlite.mjs';
+import {executeOnce} from '../src/operations.js';import {execute} from '../src/engine.js';import {randomUUID} from 'node:crypto';
 const url=process.env.TEST_DATABASE_URL;
 if(!url)throw new Error('Set TEST_DATABASE_URL to a disposable Postgres database; this test replaces its betclica_* tables.');
 if(!/^(localhost|127\.0\.0\.1)$/.test(new URL(url).hostname)||!new URL(url).pathname.endsWith('_test'))throw new Error('Tests require a local database ending in _test.');
@@ -15,12 +16,15 @@ test('Postgres: concurrent wallets, rollback, atomic auth, leases, cold instance
   await Promise.all(Array.from({length:24},(_,i)=>(i%2?a:b).mutate(s=>{assert(s.wallets.g1.u1.cash>=1000);s.wallets.g1.u1.cash-=1000;})));
   assert.equal((await b.read()).wallets.g1.u1.cash,76000);
   await assert.rejects(()=>b.mutate(s=>{s.wallets.g1.u1.cash=0;throw new Error('rollback');}));assert.equal((await a.read()).wallets.g1.u1.cash,76000);
+  const command={type:'bet',group:'g1',stake:1000,legs:[{event:'e1',outcome:'home'}],operation:{id:randomUUID(),createdAt:Date.now()}};
+  const accepted=await Promise.all([a,b].map(store=>store.mutate(s=>executeOnce(s,'u1',command,()=>execute(s,'u1',command)))));
+  assert.equal(accepted[0].result.id,accepted[1].result.id);assert.equal((await a.read()).bets.length,1);assert.equal((await b.read()).wallets.g1.u1.cash,75000);
   const sent=[],auth=new Auth(a.db,{secret:'test-only-secret-with-enough-entropy',send:async m=>sent.push(m)}),other=new Auth(b.db,{secret:auth.secret});
   const code=await auth.requestCode('friend@example.com','test');const consumed=await Promise.allSettled([auth.verifyCode(code,sent[0].code),other.verifyCode(code,sent[0].code)]);assert.equal(consumed.filter(r=>r.status==='fulfilled').length,1);
   const rates=await Promise.allSettled(Array.from({length:8},(_,i)=>(i%2?auth:other).rate('race',3,60000)));assert.equal(rates.filter(r=>r.status==='fulfilled').length,3);
   const leases=await Promise.all([a.acquireLease('feed',60000),b.acquireLease('feed',60000)]);assert.equal(leases.filter(Boolean).length,1);const lease=leases.find(Boolean);await a.releaseLease('feed','wrong');assert.equal(await b.acquireLease('feed',60000),null);await b.releaseLease('feed',lease.token);
   const token=await auth.createSession('u1',false);assert.equal((await other.session(token)).user,'u1');
-  const app=await createApplication({env:{VERCEL:'1',VERCEL_URL:'betclica-test.vercel.app',AUTH_SECRET:auth.secret},store:b});assert.equal(app.store.kind,'postgres');assert.equal((await app.store.read()).wallets.g1.u1.cash,76000);
+  const app=await createApplication({env:{VERCEL:'1',VERCEL_URL:'betclica-test.vercel.app',AUTH_SECRET:auth.secret},store:b});assert.equal(app.store.kind,'postgres');assert.equal((await app.store.read()).wallets.g1.u1.cash,75000);
   const previous={...process.env};Object.assign(process.env,{VERCEL:'1',VERCEL_URL:'betclica-test.vercel.app',PUBLIC_ORIGIN:'https://betclica-test.vercel.app',DATABASE_URL:url,AUTH_SECRET:auth.secret});
   try{
    const {default:handler}=await import('../api/handler.js');
