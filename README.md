@@ -2,14 +2,14 @@
 
 Betclica is a private sports league for friends, with virtual euro wallets, match predictions, shared pools, rankings and chat. It runs as a small Node.js app locally or as a Vercel app backed by Postgres. No deposits, withdrawals or real-money prizes.
 
-**Status:** early, privately developed project. Vercel support is in the code; a public deployment and live provider accounts have not been verified. No licence file is currently included, so the project is not offered under an open-source licence.
+**Status:** early, privately developed project. The deployed health endpoint is verified; live sign-in and sports-provider acceptance remain pending. No licence file is currently included, so the project is not offered under an open-source licence.
 
 ## Try it locally
 
 Requires Node.js 22.13 or newer.
 
 ```sh
-git clone <repository-url>
+git clone https://github.com/gust330/Betclica.git
 cd Betclica
 npm ci
 npm start
@@ -29,11 +29,13 @@ Betclica is built around a private friend group rather than a public sportsbook:
 - Email-code or Google sign-in integrations and private, invite-based leagues.
 - Mobile layout with a horizontal dock, portrait and landscape support, and reduced-motion settings.
 
-Live sports coverage depends on provider credentials and supported score data. The built-in Odds API adapter covers selected football and basketball leagues; tennis and some cup competitions require a compatible normalized feed. See [coverage and account setup](docs/SETUP.md).
+Live sports coverage depends on provider credentials and supported score data. The PropLine and The Odds API adapters cover selected football and basketball leagues; tennis and some cup competitions require a compatible normalized feed. See [coverage and account setup](docs/SETUP.md).
 
 ## Status and licence
 
-This is an early, privately developed project. Vercel support is implemented, but a public deployment and live provider accounts have not been verified. There is no licence file; the project is not offered under an open-source licence.
+This is an early, privately developed project. The deployed health endpoint is verified, while credentialed sign-in and sports-feed acceptance remain pending. There is no licence file; the project is not offered under an open-source licence.
+
+See [PropLine setup, quotas and combining providers](docs/PROPLINE.md).
 
 ## Vercel setup
 

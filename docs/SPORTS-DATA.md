@@ -1,3 +1,5 @@
+> Update2026-11-14: PropLine adapter is implemented and fixture-tested. See [current setup and multi-provider assessment](PROPLINE.md). The research below records the earlier pre-integration state; live credentialed acceptance is still pending.
+
 # Free sports data for Betclica
 
 Research checked 2026-11-12. Recommendation: evaluate **PropLine Free** for the private app. It is a zero-price plan with a quota, not unlimited access. No provider was configured and no application code or database was changed during this research.

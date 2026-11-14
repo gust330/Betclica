@@ -20,7 +20,7 @@ Official documentation consulted: [Google OpenID Connect](https://developers.goo
 
 ## Sports data and free-tier limits
 
-For the current zero-price provider shortlist, live reachability evidence and remaining acceptance work, see [free sports data research](SPORTS-DATA.md). PropLine Free is a candidate; it is not yet supported by the built-in adapter.
+For the current zero-price provider shortlist, live reachability evidence and remaining acceptance work, see [free sports data research](SPORTS-DATA.md). PropLine is now supported through a separate adapter; see [PropLine configuration and provider combinations](PROPLINE.md). Live key/coverage acceptance remains pending.
 
 Set `ODDS_API_KEY` for the built-in [The Odds API v4](https://the-odds-api.com/liveapi/guides/v4/) adapter. Choose only entries in `ODDS_LEAGUES` in `src/feed.js`: Portuguese, English, Spanish, German, Italian and French league football, NBA and EuroLeague. Coverage still depends on your provider subscription; a league is not made available unless its scores endpoint succeeds. Football cup results are excluded because regulation-time versus extra-time semantics need a verified source. Tennis odds alone do not prove automatic score coverage; the built-in adapter deliberately excludes tennis.
 

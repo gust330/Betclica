@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 const temp=mkdtempSync(join(tmpdir(),'bancada-qa-'));
 const port=Number(process.env.BANCADA_TEST_PORT||4183),base=`http://127.0.0.1:${port}`;
-const server=spawn(process.execPath,['src/server.js'],{env:{...process.env,DATABASE_URL:'',VERCEL:'',PORT:String(port),NODE_ENV:'test',PUBLIC_ORIGIN:base,AUTH_SECRET:'test-only-secret-not-for-production',ODDS_API_KEY:'',SPORTS_FEED_URL:'',RESEND_API_KEY:'',GOOGLE_CLIENT_ID:'',BETCLICA_AUTO_DEMO:'0',BANCADA_DATA_DIR:join(temp,'db')},stdio:'ignore'});
+const server=spawn(process.execPath,['src/server.js'],{env:{...process.env,DATABASE_URL:'',VERCEL:'',PORT:String(port),NODE_ENV:'test',PUBLIC_ORIGIN:base,AUTH_SECRET:'test-only-secret-not-for-production',ODDS_API_KEY:'',PROPLINE_API_KEY:'',SPORTS_PROVIDER:'odds-api',SPORTS_FEED_URL:'',RESEND_API_KEY:'',GOOGLE_CLIENT_ID:'',BETCLICA_AUTO_DEMO:'0',BANCADA_DATA_DIR:join(temp,'db')},stdio:'ignore'});
 const chrome=spawn('/usr/bin/google-chrome',['--headless=new','--remote-debugging-port=0',`--user-data-dir=${join(temp,'chrome')}`,'--no-first-run','--disable-gpu','--disable-extensions','about:blank'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let ws;const errors=[];const checks=[];
 try {

@@ -29,8 +29,9 @@ export async function createApplication({env=process.env,store:providedStore,def
  if(!secret||secret.length<32)throw new Error('AUTH_SECRET estável é obrigatório com base de dados remota.');
  const auth=new Auth(store.db,{secret,send:sendLoginEmail});await auth.ready;
  const demoAllowed=!production&&env.ALLOW_DEMO!=='0';
- const feedConfig={url:env.SPORTS_FEED_URL,token:env.SPORTS_FEED_TOKEN,key:env.ODDS_API_KEY,budget:Number(env.ODDS_MONTHLY_BUDGET||450),leagues:env.ODDS_API_SPORTS?.split(',').map(s=>s.trim())};
- const configured=!!(feedConfig.url||feedConfig.key);
+ const feedConfig={url:env.SPORTS_FEED_URL,token:env.SPORTS_FEED_TOKEN,key:env.ODDS_API_KEY,budget:Number(env.ODDS_MONTHLY_BUDGET||450),leagues:env.ODDS_API_SPORTS?.split(',').map(s=>s.trim()),provider:env.SPORTS_PROVIDER||(env.PROPLINE_API_KEY?'propline':'odds-api'),proplineKey:env.PROPLINE_API_KEY,proplineBudget:Number(env.PROPLINE_DAILY_BUDGET||900),proplineLeagues:env.PROPLINE_SPORTS?.split(',').map(s=>s.trim()),proplineBook:env.PROPLINE_BOOKMAKER||'betclic_pt'};
+ if(!['propline','odds-api'].includes(feedConfig.provider))throw new Error('SPORTS_PROVIDER inválido.');
+ const configured=!!(feedConfig.url||(feedConfig.provider==='propline'?feedConfig.proplineKey:feedConfig.key));
  const config=()=>({google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),email:!!(env.RESEND_API_KEY&&env.EMAIL_FROM),demo:demoAllowed,feed:configured,production,origin});
  const cookie=token=>`betclica=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${production?'; Secure':''}`;
  async function login(res,old,user,demo){await auth.logout(old);res.setHeader('Set-Cookie',cookie(await auth.createSession(user,demo)));}
@@ -43,7 +44,7 @@ export async function createApplication({env=process.env,store:providedStore,def
    await store.mutate(s=>{s.feed.attempt=Date.now();},lease);
    const usage=structuredClone(current.feed.usage||{});
    const ids=new Set([...current.bets.filter(b=>b.status==='pending').flatMap(b=>b.legs.map(l=>l.event)),...current.challenges.filter(c=>c.status==='matched').map(c=>c.event),...current.pools.filter(p=>p.status==='open'&&p.entries.length).flatMap(p=>p.events)]);
-   const batch=await fetchBatch({...feedConfig,deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,current.events.filter(e=>ids.has(e.id)&&!e.result));
+   const batch=await fetchBatch({...feedConfig,knownEvents:current.events.filter(e=>e.provider==='propline'),deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,current.events.filter(e=>ids.has(e.id)&&!e.result));
    await store.mutate(s=>{s.feed.usage=usage;mergeFeed(s,batch);},lease);return {ok:true,configured:true};
   }catch{await store.mutate(s=>{s.feed.configured=configured;s.feed.error='Sincronização indisponível: verifica cobertura, chave e orçamento. As odds antigas não aceitam entradas.';},lease).catch(()=>{});return {ok:false,error:'Sincronização indisponível.'};}
   finally{await store.releaseLease(lease.name,lease.token);}

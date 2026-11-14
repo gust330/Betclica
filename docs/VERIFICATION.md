@@ -1,3 +1,9 @@
+# PropLine update — 2026-11-14
+
+- Syntax +56 regression tests pass, including9 new PropLine tests: American prices, full-game filtering/suspension, stable team IDs/keys and merged IDs, cancelled vs expired results, separate daily quotas/header reconciliation/backoff, locked-ticket payout, result reserve, and independent provider failures. Independent reviewer confirmed fixes and no remaining blocker in the reviewed changes.
+- Public production `/healthz` and `/api/bootstrap` returned HTTP200. Bootstrap reports production true, canonical https://betclica.vercel.app, Google false, email false, feed false. This verifies backend/database liveness, not sign-in or sports coverage.
+- No PropLine key configured locally; no real odds/score call or live settlement acceptance performed. No frontend changes or new physical-phone acceptance. See [activation and multi-provider research](PROPLINE.md).
+
 # Betclica verification — 2026-11-12
 
 ## Vercel adaptation — latest

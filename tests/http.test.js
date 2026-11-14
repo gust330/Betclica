@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {spa
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 test('real accounts, persisted sessions, invites, membership and demo separation over HTTP',async()=>{
  const temp=mkdtempSync(join(tmpdir(),'betclica-http-')),port=4193,base=`http://127.0.0.1:${port}`,secret='test-only-secret-not-for-production';
- const env={...process.env,DATABASE_URL:'',VERCEL:'',NODE_ENV:'test',PUBLIC_ORIGIN:base,PORT:String(port),BANCADA_DATA_DIR:temp,AUTH_SECRET:secret,ODDS_API_KEY:'',SPORTS_FEED_URL:'',GOOGLE_CLIENT_ID:'',RESEND_API_KEY:'',BETCLICA_AUTO_DEMO:'0',ALLOW_DEMO:'1'};
+ const env={...process.env,DATABASE_URL:'',VERCEL:'',NODE_ENV:'test',PUBLIC_ORIGIN:base,PORT:String(port),BANCADA_DATA_DIR:temp,AUTH_SECRET:secret,ODDS_API_KEY:'',PROPLINE_API_KEY:'',SPORTS_PROVIDER:'odds-api',SPORTS_FEED_URL:'',GOOGLE_CLIENT_ID:'',RESEND_API_KEY:'',BETCLICA_AUTO_DEMO:'0',ALLOW_DEMO:'1'};
  let server;const start=async()=>{server=spawn(process.execPath,['src/server.js'],{env,stdio:'ignore'});for(let i=0;i<100;i++){try{if((await fetch(base+'/api/bootstrap')).ok)return;}catch{}await sleep(50);}throw new Error('Server did not start');};
  const client=()=>({cookie:'',async call(path,body){const r=await fetch(base+path,{method:body?'POST':'GET',headers:{Cookie:this.cookie,...body?{'Content-Type':'application/json','Origin':base,'X-Bancada-Client':'web'}:{}},body:body?JSON.stringify(body):undefined});const cookie=r.headers.get('set-cookie');if(cookie)this.cookie=cookie.split(';')[0];return {status:r.status,value:await r.json()};}});
  const signIn=async(c,email)=>{
