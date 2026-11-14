@@ -12,6 +12,7 @@ import {settle} from '../src/engine.js';
 import {nativeFixture} from './helpers/kalshi.js';
 import {normalizeKalshiEvent} from '../src/kalshi.js';
 import {checkMotion} from './helpers/motion.mjs';
+import {checkTeamLogos} from './helpers/team-logos.mjs';
 
 const temp=mkdtempSync(join(tmpdir(),'bancada-qa-'));
 const port=Number(process.env.BANCADA_TEST_PORT||4183),base=`http://127.0.0.1:${port}`;
@@ -43,6 +44,7 @@ try {
   assert(await ev('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),'Competition title overflows phone');
   assert.equal(await ev('document.querySelector(".match-card:has([data-event=e2]) .match-top").innerText.includes("soccer_")'),false);
   checks.push('Existing API competition keys render as original names on narrow phones');
+  await checkTeamLogos({S,ev,wait,checks});
   await checkMotion({S,ev,wait,checks});
   await S('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   assert((await ev('document.body.innerText')).includes('Demonstração'));checks.push('Clear demo identity');

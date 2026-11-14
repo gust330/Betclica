@@ -1,5 +1,11 @@
 # Betclica — continuation handoff
 
+## Team-logo release — 2026-11-14
+
+The user requested real team logos everywhere initials identified game participants. `public/team-logos.js` and generated `public/team-logo-data.js` provide 242 verified, locally served crests across all 12 supported team competitions. The shared `teamBadge` renderer in `public/app.js` covers featured games, fixture lists and event details, including existing stored events. Stable provider IDs and exact sport-specific name aliases avoid confusing clubs; NBA city-only aliases are excluded. Individual tennis players, unknown clubs and failed images use sport icons with names retained.
+
+Source provenance, asset ownership limits and the `npm run assets:teams` authoring refresh are in [ASSETS.md](ASSETS.md). No betting/feed/accounting schema, production data, runtime dependency or external-image CSP change is required. Validation actually run: syntax and 131 backend/CLI tests pass; 44 isolated Chrome workflows pass with zero runtime errors, including logo decoding, a real 404 fallback, unchanged badge geometry and the existing motion/betting flows. Mobile/desktop captures under ignored `shots/team-logos-*.png` were inspected. The user subsequently requested push and production redeployment from `polish/public-readiness`, based on published motion release `8ca8f93`, through the existing GitHub-main → Vercel integration. Record the exact released commit and deployed module/crest verification in the shared vault's `Projects/Bancada.md`. Physical-device/Safari acceptance remains unverified.
+
 ## Motion release — 2026-11-14
 
 The user reported missing mobile motion, especially in the bottom dock. The local changes retain dock/sidebar navigation nodes, animate the lime selection window with synchronized dark labels, provide primary-pointer press/cancel feedback, add native sheet entry/exit and different-content fades, and introduce the slip preview without moving the page. Keyboard activation is immediate; reduced motion keeps fades and preserves the desktop slip anchor. See [MOTION.md](MOTION.md).
