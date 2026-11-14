@@ -49,6 +49,10 @@ The old participant-order parser failure is fixed; parser tests are included in 
 
 Additional release checks: `npm ls --omit=dev` matches `pg@8.23.1` and `@vercel/functions@3.11.2`; `npm audit --omit=dev --json` reports zero advisories. After deployment, anonymous health/bootstrap returned200; Google/feed configured, email disabled, tennisfalse and operator support absent. Reviewed app/accounts/dates/markets/CSS/HTML hashes match the live files; private state/export/cron401, foreign-origin command403, CSP/nosniff present. `/tmp/betclica-release-smoke-results.json` records the read-only checks. An isolated Chrome production smoke passed5 checks (entry/auth availability/logo,320×568/390×844/932×430 containment, privacy dialog/focus), zero runtime errors: `/tmp/betclica-production-browser-results.json`. `shots/deployed-entry-mobile.png` inspected; no sign-in or account mutation performed. The owned disposable `betclica-tennis-pg` container was stopped/automatically removed; no existing service was restarted.
 
+## Operator update — 2026-11-14
+
+The user selected `gustvo.dev@gmail.com` as the public SUPPORT_EMAIL and explicitly said iPhone testing has not been done. Configure the public contact through `vercel.json`'s supported runtime `env` property and verify the deployed bootstrap/privacy dialog after publication. Do not infer Android or two-account acceptance; no such outcomes were supplied. Native tennis permission remains unresolved/off.
+
 ## Next actions
 
 1. Follow [LAUNCH.md](LAUNCH.md) once. Credentialed Google/optional-email and football/basketball acceptance, deployed native result/refund, operator support/source-use/retention/removal-register recovery and physical iPhone/Android/Safari/accessibility checks remain user-only work.

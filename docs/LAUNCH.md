@@ -2,11 +2,11 @@
 
 The production URL is https://betclica.vercel.app/ . Its health/bootstrap endpoints responded successfully on 2026-11-14; Google and sports configuration were present, email was disabled. Those flags do not prove a real login or correct live settlement. Read [READINESS.md](READINESS.md) for the current evidence and remaining implementation gaps.
 
-Readiness application release `1c764c8` is deployed from the reviewed `polish/public-readiness` branch through production `main`. Live client hashes, health/access boundaries and headers were verified. Production Google/feed are configured; email and native tennis are disabled, and SUPPORT_EMAIL is absent. Keep this checklist for the final acceptance stage; no credentials should be sent in chat or committed.
+Readiness application release `1c764c8` is deployed from the reviewed `polish/public-readiness` branch through production `main`. Live client hashes, health/access boundaries and headers were verified. Production Google/feed are configured; email and native tennis are disabled, and the operator has now selected `gustvo.dev@gmail.com` as the public support contact (configured in `vercel.json`; live verification follows deployment). Keep this checklist for the final acceptance stage; no credentials should be sent in chat or committed.
 
 ## 1. Verify production configuration
 
-Existing Google, football/basketball and database configuration is already present: preserve it and validate behavior below instead of repeating setup. The new user/operator actions are setting a monitored `SUPPORT_EMAIL`, and obtaining written permission covering Kalshi third-party data use before enabling the agreed native tennis coverage. Its published Developer Agreement limits use to a member's own trading and requires prior written authorization for sharing API content. **Keep `KALSHI_TENNIS=0` until this is resolved**; merely reviewing terms or toggling configuration does not establish permitted use. [TENNIS.md](TENNIS.md#data-use-permission-is-a-release-blocker) includes the official sources and a request the operator can send. No new Kalshi key is needed.
+Existing Google, football/basketball and database configuration is already present: preserve it and validate behavior below instead of repeating setup. The public support contact is configured as `gustvo.dev@gmail.com` in the version-controlled Vercel function environment. To change it, update `vercel.json` and redeploy (or deliberately move it to Project Settings and remove the file value). It is a public contact, not a secret. The remaining source action is obtaining written permission covering Kalshi third-party data use before enabling the agreed native tennis coverage. Its published Developer Agreement limits use to a member's own trading and requires prior written authorization for sharing API content. **Keep `KALSHI_TENNIS=0` until this is resolved**; merely reviewing terms or toggling configuration does not establish permitted use. [TENNIS.md](TENNIS.md#data-use-permission-is-a-release-blocker) includes the official sources and a request the operator can send. No new Kalshi key is needed.
 
 In the existing Vercel project's **Settings → Environment Variables**, check Production:
 
@@ -24,7 +24,7 @@ In the existing Vercel project's **Settings → Environment Variables**, check P
 | `PROPLINE_DAILY_BUDGET` | `900`, or a smaller deliberate budget |
 | `KALSHI_TENNIS` | Keep `0` until written authorization covers third-party display/caching/derived odds/results; then enable `1` for acceptance. See [permission blocker](TENNIS.md#data-use-permission-is-a-release-blocker) |
 | `KALSHI_DAILY_BUDGET` | `5000` internal cap; preserve the result reserve and obey public-source backoff |
-| `SUPPORT_EMAIL` | A monitored public contact address for this installation's operator |
+| `SUPPORT_EMAIL` | `gustvo.dev@gmail.com`, selected by the operator and set in `vercel.json` for this deployment |
 
 Leave `SPORTS_FEED_URL` unset when using PropLine: a custom feed takes precedence. Keep an existing `ODDS_API_KEY` while any accepted Odds API tickets remain pending. Do not raise budgets to work around missing coverage. Preview deployments need a separate database and no production scheduler. See [PROPLINE.md](PROPLINE.md) for provider boundaries.
 
@@ -78,6 +78,8 @@ Follow [RECOVERY.md](RECOVERY.md): take a private backup, preserve `AUTH_SECRET`
 
 ## 6. Use actual phones before wider invitations
 
+Operator update2026-11-14: **iPhone has not been tested**. Android and two-account acceptance results have not been supplied. Chrome emulation remains separate evidence; do not mark these gates passed.
+
 On iPhone/Safari and Android/Chrome, check portrait and landscape:
 
 1. All four dock destinations and every fixture's market/details button are reachable.
@@ -88,4 +90,4 @@ On iPhone/Safari and Android/Chrome, check portrait and landscape:
 
 ## 7. Public-service decisions still required
 
-Before opening beyond the intended private friend groups, set the operator's `SUPPORT_EMAIL`, verify the app's data-use notice against the services you actually configured, choose real backup retention and maintain the private removal register described in [PRIVACY.md](PRIVACY.md). Reconcile later removals before exposing an older recovered snapshot. Account download, host handover and identity/chat removal are implemented; shared accounting and some shared text intentionally remain. Confirm the provider's permitted public-display/use terms for your account. These operational decisions are not established by a green test suite. No deposits, withdrawals, real-money rewards or redeemable prizes belong in this product.
+Before opening beyond the intended private friend groups, monitor the configured support inbox, verify the app's data-use notice against the services you actually configured, choose real backup retention and maintain the private removal register described in [PRIVACY.md](PRIVACY.md). Reconcile later removals before exposing an older recovered snapshot. Account download, host handover and identity/chat removal are implemented; shared accounting and some shared text intentionally remain. Confirm the provider's permitted public-display/use terms for your account. These operational decisions are not established by a green test suite. No deposits, withdrawals, real-money rewards or redeemable prizes belong in this product.

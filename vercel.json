@@ -4,6 +4,7 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run check:syntax",
   "outputDirectory": "public",
+  "env": {"SUPPORT_EMAIL": "gustvo.dev@gmail.com"},
   "functions": {"api/handler.js": {"maxDuration": 60}},
   "rewrites": [
     {"source": "/auth/:path*", "destination": "/api/handler?_bc_route=/auth/:path*"},
