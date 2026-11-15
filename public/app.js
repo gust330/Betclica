@@ -1,5 +1,5 @@
 import {competitionName} from './competitions.js';
-import {fixtureDateKey,fixtureDateLabel} from './dates.js';
+import {fixtureDateKey,fixtureDateLabel,chronologicalFixtures,fixtureDays} from './dates.js';
 import { payoutCents } from './money.js';
 import {selectionLabel} from './markets.js';
 import {teamLogo} from './team-logos.js';
@@ -84,10 +84,11 @@ async function command(c){if(busy)throw new Error('Aguarda a confirmação da op
 function captureUi(){
   const messages=$('.messages'),active=document.activeElement;let selector;
   if(active?.closest('#app')){if(active.id)selector='#'+CSS.escape(active.id);else if(active.dataset.action){const scope=active.closest('.mobile-nav,.sidebar,.topbar,#main');selector=(scope?.id?'#'+scope.id:scope?'.'+scope.classList[0]:'#app')+' '+Object.entries(active.dataset).map(([k,v])=>'[data-'+k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase())+'="'+CSS.escape(v)+'"]').join('');}}
-  return {messages:messages?{top:messages.scrollTop,bottom:messages.scrollHeight-messages.clientHeight-messages.scrollTop<24}:null,selector,start:active?.selectionStart,end:active?.selectionEnd};
+  return {messages:messages?{top:messages.scrollTop,bottom:messages.scrollHeight-messages.clientHeight-messages.scrollTop<24}:null,dateScroll:$('.date-strip')?.scrollLeft,selector,start:active?.selectionStart,end:active?.selectionEnd};
 }
 function restoreUi(saved){
   const messages=$('.messages');if(messages)messages.scrollTop=!saved.messages||saved.messages.bottom?messages.scrollHeight:saved.messages.top;
+  if($('.date-strip')&&saved.dateScroll!==undefined)$('.date-strip').scrollLeft=saved.dateScroll;
   const active=saved.selector&&$(saved.selector);if(active){active.focus({preventScroll:true});if(typeof saved.start==='number')try{active.setSelectionRange(saved.start,saved.end);}catch{}}
 }
 function renderShell(html){
@@ -119,20 +120,76 @@ function render(){
   $('.dock-active-copy').style.clipPath=`inset(0 ${(3-index)*25}% 0 ${index*25}% round 18px)`;
   if($('#chat-input'))$('#chat-input').value=drafts[`${data.group.id}:${data.user}`]||'';
   restoreUi(saved);
+  positionDateIndicator();
+}
+function positionDateIndicator(){
+  const calendar=$('.fixture-calendar');if(!calendar)return;
+  const indicator=calendar.querySelector('.date-indicator'),selected=calendar.querySelector('.date-day.selected');
+  if(!selected){indicator.removeAttribute('data-visible');return;}
+  const moving=indicator.hasAttribute('data-visible');
+  if(!moving)indicator.style.transition='none';
+  indicator.style.transform=`translateX(${selected.offsetLeft+(selected.offsetWidth-40)/2}px)`;
+  indicator.setAttribute('data-visible','');
+  if(!moving){indicator.getBoundingClientRect();indicator.style.removeProperty('transition');}
+}
+window.addEventListener('resize',positionDateIndicator);
+function upcomingFixtures(){return chronologicalFixtures(data.events.filter(e=>!e.result&&e.start>Date.now()&&(e.provider!=='kalshi'||data.config.tennis)));}
+function dateSelector(days){
+  const selected=days.findIndex(day=>day.key===date),current=days[selected]||days[0];
+  const month=key=>fixtureDateLabel(key+'T12:00:00Z',{month:'long',year:'numeric'});
+  const title=!current?'Calendário de jogos':date!=='all'||days[0].key.slice(0,7)===days.at(-1).key.slice(0,7)?month(current.key):`${month(days[0].key)} — ${month(days.at(-1).key)}`;
+  return `<section class="fixture-calendar" data-days="${esc(JSON.stringify(days))}" aria-label="Calendário de jogos"><div class="calendar-header"><div><p class="calendar-title">${esc(title)}</p><span>Hora de Lisboa</span></div><div class="calendar-navigation">${btn('datePrevious',icon('chevron'),'calendar-arrow previous',`aria-label="Data anterior com jogos" ${selected<=0?'disabled':''}`)}${btn('dateNext',icon('chevron'),'calendar-arrow',`aria-label="Próxima data com jogos" ${selected===days.length-1?'disabled':''}`)}</div></div><div class="date-strip" role="group" aria-label="Filtrar jogos por data"><div class="date-track"><span class="date-indicator" aria-hidden="true"></span>${btn('date','<span>Todos</span><strong>os jogos</strong>',`date-all ${date==='all'?'selected':''}`,`data-date="all" aria-pressed="${date==='all'}"`)}${days.map(({key,count})=>btn('date',`<span class="date-weekday">${fixtureDateLabel(key+'T12:00:00Z',{weekday:'short'}).replace('.','')}</span><strong>${key.slice(-2)}</strong><span class="date-dot" aria-hidden="true"></span>`,`date-day ${date===key?'selected':''}`,`data-date="${key}" aria-pressed="${date===key}" aria-label="${esc(fixtureDateLabel(key+'T12:00:00Z',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}, ${count} ${count===1?'jogo':'jogos'}"`)).join('')}</div></div></section>`;
+}
+function selectFixtureDate(value){
+  if(value===date)return;
+  const previous=date,oldFixtures=$('.fixtures'),running=oldFixtures?.getAnimations().some(animation=>animation.playState==='running');
+  const oldStyle=running?getComputedStyle(oldFixtures):null,from=oldStyle?{opacity:oldStyle.opacity,transform:oldStyle.transform}:null;
+  date=value;
+  const {days,filtered}=fixtureSchedule(),next=document.createElement('template');next.innerHTML=dateSelector(days);
+  if($('.fixture-calendar').dataset.days!==next.content.querySelector('.fixture-calendar').dataset.days){
+    // A kickoff may remove a day between the last render and this click.
+    render();
+  }else{
+    // Date changes keep the calendar and results containers connected: transitions can retarget.
+    for(const button of $('.fixture-calendar').querySelectorAll('button')){
+      const replacement=next.content.querySelector(`[data-action="${button.dataset.action}"]${button.dataset.date?'[data-date="'+button.dataset.date+'"]':''}`);
+      button.className=replacement.className;button.disabled=replacement.disabled;
+      if(replacement.hasAttribute('aria-pressed'))button.setAttribute('aria-pressed',replacement.getAttribute('aria-pressed'));
+    }
+    $('.calendar-title').textContent=next.content.querySelector('.calendar-title').textContent;
+    $('.fixtures-heading .count-badge').textContent=`${filtered.length} jogos`;
+    oldFixtures.getAnimations().forEach(animation=>animation.cancel());
+    oldFixtures.innerHTML=filtered.length?filtered.map(matchCard).join(''):empty('Sem jogos por aqui','Experimenta outro desporto, data ou pesquisa.');
+    positionDateIndicator();
+  }
+  const calendar=$('.fixture-calendar'),active=calendar?.querySelector(`[data-date="${date}"]`),strip=calendar?.querySelector('.date-strip');
+  if(active&&strip){
+    const left=active.offsetLeft-(strip.clientWidth-active.offsetWidth)/2;
+    strip.scrollTo({left,behavior:document.documentElement.dataset.input==='pointer'&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
+    if(document.activeElement.disabled||!document.activeElement.closest('.fixture-calendar'))active.focus({preventScroll:true});
+  }
+  if(document.documentElement.dataset.input!=='pointer')return;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,direction=previous==='all'||value==='all'||value>previous?1:-1;
+  $('.fixtures')?.animate([reduce?{opacity:.65}:from||{opacity:.65,transform:`translateX(${direction*8}px)`},{opacity:1,transform:'none'}],{duration:160,easing:getComputedStyle(document.documentElement).getPropertyValue('--ease').trim()});
 }
 function seasonProgress(){return Math.round(Math.max(0,Math.min(100,(Date.now()-data.group.start)/(data.group.end-data.group.start)*100)));}
 function walletCard(){return `<section class="wallet-card"><div class="card-top"><span>${icon('wallet')} A tua carteira</span>${btn('wallet',icon('arrow'),'icon-button','aria-label="Abrir carteira"')}</div><p class="eyebrow">SALDO DISPONÍVEL</p><div class="balance">${money(data.me.cash)}<small>EUR virtual</small></div><div class="wallet-stats"><div><span>Lucro da época</span><strong class="${data.me.profit>=0?'positive':'negative'}">${data.me.profit>=0?'+':''}${money(data.me.profit)}</strong></div><div><span>Em jogo</span><strong>${money(data.me.reserved)}</strong></div></div><div class="season-line"><span>Época ${data.group.season||1}</span><span>${Math.max(0,Math.ceil((data.group.end-Date.now())/86400000))} dias restantes</span></div><progress class="season-progress" aria-label="Tempo decorrido da época" max="100" value="${seasonProgress()}"></progress></section>`;}
 function rankingCard(){return `<section class="rail-card"><div class="section-line"><h2>${icon('trophy')} No pódio</h2>${btn('nav',icon('arrow'),'icon-button','data-view="league" aria-label="Ver classificação"')}</div><div class="mini-rank">${data.ranking.slice(0,3).map((u,i)=>`<div><span class="rank-number">0${i+1}</span>${avatar(u)}<span class="rank-person"><strong>${esc(u.name)}</strong><small>${i===0?'Na liderança':i===1?'Na perseguição':'No pódio'}</small></span><strong class="${profitClass(u.profit)}">${u.profit>=0?'+':''}${money(u.profit)}</strong></div>`).join('')}</div>${btn('nav',`Ver classificação ${icon('arrow')}`,'subtle-button full','data-view="league"')}</section>`;}
 function friendsCard(){return `<section class="rail-card friends-card"><div class="section-line"><h2>A conversa da Betclica</h2>${icon('chat')}</div><div class="friend-stack">${data.users.filter(u=>!u.deleted).slice(1,5).map(u=>avatar(u)).join('')}<span class="friend-count">${data.users.filter(u=>!u.deleted).length} amigos</span></div><p>${esc(data.messages.at(-1)?.text||'A primeira palavra é tua.')}</p>${btn('nav',`Entrar na conversa ${icon('arrow')}`,'text-button','data-view="chat"')}</section><div class="fair-play">${icon('shield')}<p>Mesmas regras. Mesmas oportunidades.<br>Uma classificação para o grupo todo.</p></div>`;}
-function gamesView(){
-  const available=data.events.filter(e=>!e.result&&e.start>Date.now()&&(e.provider!=='kalshi'||data.config.tennis));
+function fixtureSchedule(){
+  const available=upcomingFixtures(),days=fixtureDays(available.filter(e=>sport==='all'||e.sport===sport));
+  if(date!=='all'&&!days.some(day=>day.key===date))date='all';
   const filtered=available.filter(e=>(sport==='all'||e.sport===sport)&&(!query||`${e.home} ${e.away} ${competitionName(e.league)}`.toLowerCase().includes(query.toLowerCase()))&&(date==='all'||fixtureDateKey(e.start)===date));
+  return {available,days,filtered};
+}
+function gamesView(){
+  const {available,days,filtered}=fixtureSchedule();
   const feature=available.find(e=>sport==='all'||e.sport===sport);
   return `<div class="page-heading"><div><p class="eyebrow">O TEU LUGAR NO JOGO</p><h1>A próxima jogada é tua<span>.</span></h1><p>Os teus palpites. A tua malta. A mesma Betclica.</p></div><span class="heading-stamp">${icon('shield')}100% virtual</span></div>
   <div class="sport-tabs" aria-label="Desporto">${[['all','globe','Todos'],['football','football','Futebol'],['basketball','basketball','Basquetebol'],['tennis','tennis','Ténis']].map(([key,i,label])=>btn('sport',`${icon(i)}${label}`,`sport-tab ${sport===key?'selected':''}`,`data-sport="${key}" aria-pressed="${sport===key}"`)).join('')}</div>
   ${feature?featureCard(feature):''}
   <div class="mode-selector" aria-label="Modo de aposta">${[['sportsbook','ticket','Desportivas','Odds e múltiplas'],['friends','users','Entre amigos','Frente a frente'],['pools','trophy','Potes','Ganhar em conjunto']].map(([key,i,label,sub])=>btn('mode',`${icon(i)}<span><strong>${label}</strong><small>${sub}</small></span>${mode===key?'<span class="mode-check">'+icon('check')+'</span>':''}`,`mode-button ${mode===key?'selected':''}`,`data-mode="${key}" aria-pressed="${mode===key}"`)).join('')}</div>
-  ${mode==='sportsbook'?`<div class="section-line fixtures-heading"><div><h2>Em campo</h2><span class="count-badge">${filtered.length} jogos</span></div><label class="search-field">${icon('search')}<input id="search" type="search" enterkeyhint="search" aria-label="Pesquisar equipas ou ligas" placeholder="Equipa ou competição" value="${esc(query)}"></label></div><div class="date-strip">${btn('date','Todos os jogos',date==='all'?'selected':'',`data-date="all" aria-pressed="${date==='all'}"`)}${[...new Set(available.map(e=>fixtureDateKey(e.start)))].map(d=>btn('date',fixtureDateLabel(d+'T12:00:00Z',{weekday:'short',day:'numeric',month:'short'}),date===d?'selected':'',`data-date="${d}" aria-pressed="${date===d}"`)).join('')}<span>Hora de Lisboa</span></div><div class="fixtures">${filtered.length?filtered.map(matchCard).join(''):empty('Sem jogos por aqui','Experimenta outro desporto, data ou pesquisa.')}</div>`:mode==='friends'?challengesView():poolsView()}
+  ${mode==='sportsbook'?`<div class="section-line fixtures-heading"><div><h2>Em campo</h2><span class="count-badge" role="status">${filtered.length} jogos</span></div><label class="search-field">${icon('search')}<input id="search" type="search" enterkeyhint="search" aria-label="Pesquisar equipas ou ligas" placeholder="Equipa ou competição" value="${esc(query)}"></label></div>${dateSelector(days)}<div class="fixtures">${filtered.length?filtered.map(matchCard).join(''):empty('Sem jogos por aqui','Experimenta outro desporto, data ou pesquisa.')}</div>`:mode==='friends'?challengesView():poolsView()}
   ${data.promotion&&data.promotion.expires>Date.now()?`<div class="boost-banner"><span class="boost-icon">${icon('bolt')}</span><div><strong>Um boost para a liga inteira.</strong><p>+${data.promotion.percent}% sobre o lucro · uma utilização por amigo · aposta até ${money(data.promotion.cap)}</p></div><span class="offer-tag">${data.boostUsed?'Já utilizado':'Mesma oferta para todos'}</span></div>`:''}`;
 }
 function featureCard(e){return `<section class="feature-card" data-enter><div class="pitch-art" aria-hidden="true"></div><div class="feature-top"><span class="feature-label"><span class="status-dot"></span>O JOGO DA BETCLICA</span><span class="feature-league">${esc(competitionName(e.league))} ${icon(e.sport)}</span></div><div class="feature-content"><div><p class="feature-kicker">${e.sport==='football'?'90 minutos. Uma rivalidade.':'O próximo grande encontro.'}</p><h2>${esc(e.home)}<span>vs ${esc(e.away)}</span></h2><div class="feature-meta">${icon('calendar')} ${fixtureDateLabel(e.start,{day:'numeric',month:'long'})} <i></i> ${time(e.start)}</div></div><div class="feature-teams"><div class="team-tile ${esc(e.homeColor)}">${teamBadge(e,'home',true)}<small>${esc(e.home)}</small></div><span class="versus-bubble">VS</span><div class="team-tile ${esc(e.awayColor)}">${teamBadge(e,'away',true)}<small>${esc(e.away)}</small></div></div></div><div class="feature-bottom"><div class="feature-people">${data.users.slice(1,4).map(u=>avatar(u,'tiny')).join('')}<span>O encontro é melhor entre amigos.</span></div>${btn('event',`Ver encontro ${icon('arrow')}`,'lime-button',`data-event="${e.id}"`)}</div></section>`;}
@@ -160,7 +217,7 @@ const empty=(title,description)=>`<div class="empty-state">${icon('ticket')}<h3>
 function modal(title,html){clearTimeout(sheetCleanup);const open=sheet.open,changed=sheet.dataset.title!==title;sheet.dataset.title=title;if(!open){const element=document.activeElement;sheetOpener={element,selector:element?.dataset.action?'.'+CSS.escape(element.classList[0])+Object.entries(element.dataset).map(([key,value])=>'[data-'+key.replace(/[A-Z]/g,m=>'-'+m.toLowerCase())+'="'+CSS.escape(value)+'"]').join(''):null};}sheet.innerHTML=`<div class="sheet-heading"><h2 id="sheet-title" tabindex="-1">${title}</h2>${btn('close',icon('close'),'icon-button','aria-label="Fechar"')}</div><div class="sheet-content" ${open&&changed?'data-enter':''}>${html}</div><p class="form-error" role="alert"></p>`;if(open)$('#sheet-title').focus({preventScroll:true});else sheet.showModal();}
 function euroInput(name='stake',value='20'){return `<label class="field">Valor da entrada (€ virtuais)<span class="money-input"><input name="${name}" inputmode="decimal" value="${value}" required pattern="[0-9]+([,.][0-9]{1,2})?" aria-label="Valor em euros virtuais"><span>EUR</span></span></label>`;}
 function cents(value){const v=String(value||'').trim().replace(',','.');if(!/^\d+(\.\d{1,2})?$/.test(v))throw new Error('Introduz euros com até duas casas decimais.');const n=Math.round(Number(v)*100);if(!Number.isSafeInteger(n)||n<=0)throw new Error('Introduz um valor superior a zero.');return n;}
-function eventOptions(){return data.events.filter(e=>!e.result&&e.start>Date.now()&&(e.provider!=='kalshi'||data.config.tennis)).map(e=>`<option value="${e.id}">${esc(e.home)} × ${esc(e.away)}</option>`).join('');}
+function eventOptions(){return upcomingFixtures().map(e=>`<option value="${e.id}">${esc(e.home)} × ${esc(e.away)}</option>`).join('');}
 function pickSelect(e,name){return `<label class="field">${esc(e.home)} × ${esc(e.away)}<select name="${name}">${Object.keys(e.outcomes).filter(k=>['home','away','draw'].includes(k)).map(key=>`<option value="${key}">${esc(outcome(e,key))}</option>`).join('')}</select></label>`;}
 function tennisNotice(events){
  const native=[...new Map(events.filter(e=>e?.provider==='kalshi').map(e=>[e.id,e])).values()];if(!native.length)return '';
@@ -184,7 +241,11 @@ async function action(el){const a=el.dataset.action;
   if(a==='nav'){view=el.dataset.view;render();window.scrollTo({top:0,behavior:'instant'});$('#main').focus({preventScroll:true});return;}
   if(a==='sport'){sport=el.dataset.sport;date='all';render();return;}
   if(a==='mode'){mode=el.dataset.mode;render();return;}
-  if(a==='date'){date=el.dataset.date;render();return;}
+  if(a==='date'){selectFixtureDate(el.dataset.date);return;}
+  if(a==='datePrevious'||a==='dateNext'){
+    const dates=[...$('.date-strip').querySelectorAll('.date-day')].map(button=>button.dataset.date),index=dates.indexOf(date),next=dates[index+(a==='dateNext'?1:-1)];
+    if(next)selectFixtureDate(next);return;
+  }
   if(a==='close'){sheet.close();return;}
   if(a==='odd'){
     const e=data.events.find(e=>e.id===el.dataset.event),key=el.dataset.outcome;
@@ -201,7 +262,7 @@ async function action(el){const a=el.dataset.action;
   if(a==='accept'){const c=data.challenges.find(c=>c.id===el.dataset.id);modal('Aceitar desafio',`<p>${esc(c.label)}</p><p>Entrada: <strong>${money(c.stake)}</strong> · Pote: <strong>${money(c.stake*2)}</strong></p><p class="fine-print">Apostas na equipa oposta à de ${esc(user(c.user).name)}. Empate devolve a entrada.</p>${tennisNotice([data.events.find(e=>e.id===c.event)])}${btn('confirmAccept','Confirmar entrada','lime-button full',`data-id="${c.id}"`)}`);return;}
   if(a==='confirmAccept'){await command({type:'accept',id:el.dataset.id});sheet.close();notify('Desafio aceite. Entradas reservadas.');return;}
   if(a==='cancelChallenge'){await command({type:'cancelChallenge',id:el.dataset.id});notify('Desafio cancelado. Entrada devolvida.');return;}
-  if(a==='newPool'){if(!canCreate())throw new Error('Não há jogos disponíveis numa época ativa.');modal('Criar um pote',`<form id="pool-form"><label class="field">Nome do pote<input name="title" required minlength="3" maxlength="80" placeholder="O pote da jornada"></label><label class="field">Formato<select name="format"><option value="match">Um jogo · prémio proporcional</option><option value="matchday">Jornada · melhor boletim</option></select></label><fieldset class="pool-event-options"><legend>Jogos (um no pote simples)</legend>${data.events.filter(e=>!e.result&&e.start>Date.now()&&(e.provider!=='kalshi'||data.config.tennis)).map(e=>`<label><input type="checkbox" name="events" value="${e.id}">${esc(e.home)} × ${esc(e.away)}</label>`).join('')}</fieldset>${euroInput('entry','10')}<p class="fine-print">Jornada: entrada igual, um acerto por jogo, empates dividem o prémio. Pote simples: valor livre e prémio proporcional às entradas vencedoras. Sem vencedores, devolvemos as entradas.</p><button class="lime-button full">Criar pote</button></form>`);return;}
+  if(a==='newPool'){if(!canCreate())throw new Error('Não há jogos disponíveis numa época ativa.');modal('Criar um pote',`<form id="pool-form"><label class="field">Nome do pote<input name="title" required minlength="3" maxlength="80" placeholder="O pote da jornada"></label><label class="field">Formato<select name="format"><option value="match">Um jogo · prémio proporcional</option><option value="matchday">Jornada · melhor boletim</option></select></label><fieldset class="pool-event-options"><legend>Jogos (um no pote simples)</legend>${upcomingFixtures().map(e=>`<label><input type="checkbox" name="events" value="${e.id}">${esc(e.home)} × ${esc(e.away)}</label>`).join('')}</fieldset>${euroInput('entry','10')}<p class="fine-print">Jornada: entrada igual, um acerto por jogo, empates dividem o prémio. Pote simples: valor livre e prémio proporcional às entradas vencedoras. Sem vencedores, devolvemos as entradas.</p><button class="lime-button full">Criar pote</button></form>`);return;}
   if(a==='enterPool'){const p=data.pools.find(p=>p.id===el.dataset.id);modal(esc(p.title),`<form id="enter-form" data-id="${p.id}">${p.events.map(id=>pickSelect(data.events.find(e=>e.id===id),id)).join('')}${tennisNotice(p.events.map(id=>data.events.find(e=>e.id===id)))}${p.format==='match'?euroInput():`<p>Entrada fixa: <strong>${money(p.entry)}</strong></p>`}<p class="fine-print">O prémio depende das entradas finais. Apostas no pote fecham quando começar o primeiro jogo.</p><button class="lime-button full">Confirmar participação</button></form>`);return;}
   if(a==='share'){await command({type:'message',receipt:el.dataset.id,text:'O meu palpite está feito. Quem acompanha?'});view='chat';render();notify('Boletim partilhado na conversa.');return;}
   if(a==='reply'){reply=el.dataset.id;render();$('#chat-input').focus();return;}

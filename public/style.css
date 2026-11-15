@@ -114,6 +114,44 @@ button[aria-busy=true]{cursor:progress}
   .team-tile .team-crest { width: 40px; height: 40px; }
 }
 
+/* The calendar rail stays connected while dates and fixture results change. */
+.fixture-calendar { margin-bottom: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.calendar-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.calendar-title { font-size: 14px; font-weight: 700; text-wrap: balance; }
+.calendar-title::first-letter { text-transform: uppercase; }
+.calendar-header>div>span { display: block; margin-top: 2px; font-size: 10px; color: var(--muted); }
+.calendar-navigation { display: flex; gap: 4px; flex: none; }
+.calendar-arrow { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: var(--raised); }
+.calendar-arrow .icon { width: 17px; height: 17px; }
+.calendar-arrow.previous .icon { transform: rotate(180deg); }
+.fixture-calendar .date-strip { display: block; margin: 0; padding: 5px 0; border-radius: 12px; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
+.date-track { position: relative; display: flex; gap: 6px; width: max-content; min-width: 100%; }
+.fixture-calendar .date-strip button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1 0 56px; min-width: 56px; height: 88px; padding: 8px 0; gap: 6px; border-radius: 14px; color: var(--muted); background: transparent; box-shadow: none; font-size: 11px; }
+.fixture-calendar .date-strip .date-all { flex: 1 0 76px; min-width: 76px; margin-right: 4px; gap: 4px; }
+.date-all strong { font-size: 12px; font-weight: 600; }
+.fixture-calendar .date-all.selected { background: var(--raised); color: var(--ink); }
+.date-weekday { text-transform: capitalize; line-height: 16px; }
+.date-day strong { display: grid; place-items: center; width: 40px; height: 40px; color: var(--ink); font-size: 20px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; transition: color var(--state-duration) var(--ease); }
+.date-day.selected strong { color: var(--bg); }
+.date-day.selected .date-weekday { color: var(--ink); }
+.date-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+.date-day.selected .date-dot { background: var(--lime); }
+.date-indicator { position: absolute; top: 30px; left: 0; display: block; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); opacity: 0; pointer-events: none; }
+.date-indicator[data-visible] { opacity: 1; }
+html[data-input=pointer] .date-indicator { transition: transform var(--nav-duration) var(--ease-in-out), opacity var(--state-duration) var(--ease); }
+html[data-input=keyboard] .date-day strong { transition: none; }
+@media(hover:hover) and (pointer:fine) {
+  .calendar-arrow:hover:not(:disabled), .fixture-calendar .date-all:hover { background: var(--raised); color: var(--ink); }
+  .date-day:hover .date-weekday { color: var(--ink); }
+}
+@media(max-width:720px) {
+  .fixture-calendar { padding: 12px; border-radius: 18px; }
+  .calendar-title { font-size: 13px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  html[data-input=pointer] .date-indicator { transition: opacity var(--state-duration) var(--ease); }
+}
+
 /* A single moving selection window keeps the lime surface and dark labels aligned. */
 .dock-active-copy {
   position: absolute;

@@ -13,6 +13,7 @@ import {nativeFixture} from './helpers/kalshi.js';
 import {normalizeKalshiEvent} from '../src/kalshi.js';
 import {checkMotion} from './helpers/motion.mjs';
 import {checkTeamLogos} from './helpers/team-logos.mjs';
+import {checkDateSelector} from './helpers/date-selector.mjs';
 
 const temp=mkdtempSync(join(tmpdir(),'bancada-qa-'));
 const port=Number(process.env.BANCADA_TEST_PORT||4183),base=`http://127.0.0.1:${port}`;
@@ -39,6 +40,7 @@ try {
   await S('Page.enable');await S('Runtime.enable');await S('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});await S('Page.navigate',{url:base});await wait('!!document.querySelector("[data-action=enterDemo]")');checks.push('Explicit sign-in screen before demo entry');await click('[data-action=enterDemo]');await wait('!!document.querySelector(".feature-card")');
   await S('Emulation.setTimezoneOverride',{timezoneId:'America/New_York'});await S('Page.reload');await wait('document.querySelector(".match-card:has([data-event=e2]) .match-top")?.innerText.includes("UEFA Champions League")');
   assert(await ev(`!!document.querySelector('.date-strip [data-date="${lisbonDay}"]')`),'Fixture date filters must use the same Lisbon day as their displayed time');checks.push('Fixture day filters match Lisbon time on devices in another timezone');
+  await checkDateSelector({S,ev,wait,checks});
   await S('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:1,mobile:true});
   assert(await ev(`Array.from(document.querySelectorAll('.match-card .more-markets')).every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44})`),'Every phone fixture exposes its markets with a 44px target');
   assert(await ev('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'),'Competition title overflows phone');

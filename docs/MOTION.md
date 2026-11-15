@@ -33,6 +33,12 @@ Keyboard and assistive clicks use immediate state changes. Reduced motion makes 
 - Staggered fixtures, ranking rows or chat refreshes: repeated functional data must stay steady.
 - Animated keyboard activation: focus and keyboard actions should respond immediately.
 
+## Date navigation — 2026-11-15
+
+The fixture calendar uses a charcoal rail with weekday labels, day numbers, availability dots and a light circular selection. Previous/next controls follow available days; the rail scrolls on narrow screens. Date clicks keep the calendar and results containers connected, preserving focus and allowing the 180ms selection transform to retarget during rapid input. Results use a 160ms opacity/8px directional transition through the native Web Animations API, with existing easing tokens. Keyboard activation is immediate; reduced motion keeps only the result fade.
+
+`public/dates.js` explicitly sorts fixture timestamps and distinct Lisbon date keys, rather than inheriting provider arrival order. Games, challenge choices and pool choices use the chronological upcoming schedule. An expired selection returns to all games. `tests/helpers/date-selector.mjs` checks touch/intermediate frames, rapid changes, date ordering, previous/next boundaries, resized highlight alignment, keyboard focus, reduced motion and kickoff expiry. Captures are `shots/date-selector-mobile.png` and `shots/date-selector-desktop.png`.
+
 ## Verification and limits
 
 Final local checks on 2026-11-14: JavaScript syntax and 126 backend/CLI tests passed; 42 Chrome browser workflows passed with zero runtime errors. The final browser run includes normal/reduced-motion slip anchoring, and the independent diff review found no remaining actionable issue. Mobile/desktop and intermediate-frame captures were inspected. The mechanical design detector reported two accent-border warnings already present at the baseline; neither belongs to this motion change.
