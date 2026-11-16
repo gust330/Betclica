@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {normalizeResult} from '../public/markets.js';
+import {normalizeResult,legOutcome} from '../public/markets.js';
 import {recalculateGroup} from './engine.js';
 import {activeMembers} from './accounts.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
@@ -16,6 +16,8 @@ export function proposeCorrection(s,user,c){
   assert(affected.size>0,'Não há apostas desta época para corrigir.');const result=normalizeResult(c.result,event);
   const scoreMarket=s.bets.some(b=>b.group===g.id&&b.legs.some(l=>l.event===c.event&&l.market));
   assert(result.winner==='void'||!scoreMarket||result.home!==undefined,'Esta correção precisa do marcador para liquidar totais e handicaps.');
+  const detailLegs=s.bets.filter(b=>b.group===g.id).flatMap(b=>b.legs.filter(l=>l.event===c.event&&['player','stat_total'].includes(l.market?.kind)));
+  assert(result.winner==='void'||detailLegs.every(l=>legOutcome(l,result)!==null),'A correção precisa da participação dos jogadores e das estatísticas com seleções aceites.');
   return addVote(s,user,c,'correction',activeMembers(s,g).filter(u=>!affected.has(u)),{event:c.event,result,reason});
 }
 export function governanceVote(s,user,c){const v=s.votes.find(v=>v.id===c.id&&v.group===c.group);assert(v?.status==='pending'&&v.expires>Date.now()&&v.eligible.includes(user),'Não és elegível ou a votação terminou.');assert(!v.yes.includes(user),'Já aprovaste esta proposta.');if(v.kind==='promotion')assert(s.groups.find(g=>g.id===c.group).end>Date.now(),'A época terminou.');v.yes.push(user);if(v.yes.length>v.eligible.length/2)approve(s,v);return v;}

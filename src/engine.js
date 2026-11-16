@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { payoutCents } from '../public/money.js';
-import {selectionLabel,normalizeResult,legOutcome} from '../public/markets.js';
+import {selectionLabel,normalizeResult,legOutcome,resultConflicts} from '../public/markets.js';
 import {proposeCorrection,proposePromotion,governanceVote} from './governance.js';
 import {accountForId,activeMembers,transferHost} from './accounts.js';
 
@@ -36,7 +36,7 @@ function member(s,user,group) {
 function active(g) { fail(!g.closed && Date.now()<g.end,'A época terminou. As apostas pendentes serão liquidadas.'); }
 function eventFor(s,e) { const event=s.events.find(x=>x.id===e); fail(event,'Jogo não encontrado.'); return event; }
 function openEvent(s,e) { const event=eventFor(s,e);if(event.provider==='kalshi')fail(event.preflightAt&&Date.now()-event.preflightAt<30000&&event.start>Date.now()+60000,'Confirma o estado e as odds de ténis antes da entrada.');fail(!event.settlementDeadline||(event.start<event.settlementDeadline&&Date.now()<event.settlementDeadline),'Encontro adiado para além do prazo de liquidação. Entradas suspensas.'); fail(!event.result && event.start>Date.now(),'Este jogo já não aceita apostas.'); fail(event.demo || Date.now()-event.updated<15*60000,'Odds desatualizadas. Aguarda a atualização.'); return event; }
-function pick(s,leg) { const e=openEvent(s,leg.event); fail(Object.hasOwn(e.outcomes,leg.outcome),'Resultado inválido.');if(leg.odds!==undefined&&leg.odds!==e.outcomes[leg.outcome])throw Object.assign(new Error('As odds mudaram. Remove a seleção e volta a escolhê-la.'),{status:409,reason:'odds_changed',retryable:false}); return {...leg,odds:e.outcomes[leg.outcome],label:`${e.home} × ${e.away}`,selection:selectionLabel(e,leg.outcome),deadline:e.demo?null:e.settlementDeadline||e.start+48*3600000,market:e.marketInfo?.[leg.outcome]||null,...e.provider==='kalshi'?{source:'Kalshi',tennisRule:e.tennisRule,contract:structuredClone(e.contracts[leg.outcome])}: {}}; }
+function pick(s,leg) { const e=openEvent(s,leg.event); fail(Object.hasOwn(e.outcomes,leg.outcome),'Resultado inválido.');if(leg.odds!==undefined&&leg.odds!==e.outcomes[leg.outcome])throw Object.assign(new Error('As odds mudaram. Remove a seleção e volta a escolhê-la.'),{status:409,reason:'odds_changed',retryable:false}); return {...leg,odds:e.outcomes[leg.outcome],label:`${e.home} × ${e.away}`,selection:selectionLabel(e,leg.outcome),deadline:e.demo?null:e.settlementDeadline||e.start+48*3600000,market:e.marketInfo?.[leg.outcome]?structuredClone(e.marketInfo[leg.outcome]):null,...e.provider==='kalshi'?{source:'Kalshi',tennisRule:e.tennisRule,contract:structuredClone(e.contracts[leg.outcome])}: {}}; }
 function cash(s,user,group,amount,kind,label) { const w=s.wallets[group][user]; fail(Number.isSafeInteger(amount)&&Number.isSafeInteger(w.cash+amount),'Montante inválido.'); fail(amount>=0||w.cash+amount>=0,'Saldo insuficiente.'); w.cash+=amount; s.ledger.push({id:id(),group,user,amount,kind,label,at:Date.now()}); }
 function markDeadline(s,event){const e=eventFor(s,event);if(!e.demo)e.settlementDeadline??=e.start+48*3600000;}
 function stakeValid(stake) { fail(Number.isSafeInteger(stake)&&stake>0&&stake<=100000000,'Introduz um valor válido, em cêntimos inteiros.'); }
@@ -109,7 +109,7 @@ export function execute(s,user,c) {
     const promotion=promotionFor(g);const boostKey=promotionKey(g,user);
     if(c.boost){fail(promotion&&promotion.expires>Date.now(),'Não existe um boost ativo.');fail(!s.boosts.includes(boostKey),'Já utilizaste este boost.');fail(c.stake<=promotion.cap,`O boost aceita no máximo ${promotion.cap/100} €.`);}
     const b={id:id(),group,user,stake:c.stake,legs,odds,boost:!!c.boost,boostPercent:c.boost?promotion.percent:0,status:'pending',at:Date.now()};
-    cash(s,user,group,-c.stake,'stake','Aposta desportiva'); s.bets.push(b);for(const leg of legs)markDeadline(s,leg.event); if(c.boost)s.boosts.push(boostKey); return b;
+    cash(s,user,group,-c.stake,'stake','Aposta desportiva'); s.bets.push(b);for(const leg of legs){markDeadline(s,leg.event);if(leg.market?.kind==='player')eventFor(s,leg.event).playerResultsRequired=true;if(leg.market?.kind==='stat_total')eventFor(s,leg.event).statResultsRequired=true;} if(c.boost)s.boosts.push(boostKey); return b;
   }
   if(c.type==='challenge') {
     stakeValid(c.stake); const leg=pick(s,{event:c.event,outcome:c.outcome}); fail(['home','away'].includes(c.outcome),'Escolhe uma equipa. Empate devolve as duas entradas.');
@@ -167,7 +167,13 @@ export function splitPot(total,winners){
 }
 export function promotionFor(g){return Object.hasOwn(g,'promotion')?g.promotion:g.demo?{id:'welcome',percent:10,cap:2500,expires:g.end}:null;}
 export function promotionKey(g,user){const p=promotionFor(g);return p?.id==='welcome'&&(!g.season||g.season===1)?`${g.id}:${user}`:`${g.id}:${g.season}:${p?.id}:${user}`;}
-export function resultFor(s,group,id){const g=s.groups.find(g=>g.id===group),e=eventFor(s,id);return g?.results?.[id]||{winner:e.result,...e.scores};}
+export function resultFor(s,group,id){const g=s.groups.find(g=>g.id===group),e=eventFor(s,id);return {...(g?.results?.[id]||{winner:e.result,...e.scores,players:e.players,stats:e.stats}),playersExpired:e.playersExpired,detailsExpired:e.detailsExpired};}
+export function pendingEvents(s){
+ const ids=new Set(s.bets.filter(b=>b.status==='pending').flatMap(b=>b.legs.filter(l=>legOutcome(l,resultFor(s,b.group,l.event))===null).map(l=>l.event)));
+ for(const c of s.challenges.filter(c=>c.status==='matched'))if(!resultFor(s,c.group,c.event).winner)ids.add(c.event);
+ for(const p of s.pools.filter(p=>p.status==='open'&&p.entries.length))for(const id of p.events)if(!resultFor(s,p.group,id).winner)ids.add(id);
+ return s.events.filter(e=>ids.has(e.id));
+}
 export function settlePending(s){
   for(const b of s.bets.filter(b=>b.status==='pending')){
     const results=b.legs.map(l=>legOutcome(l,resultFor(s,b.group,l.event)));
@@ -186,7 +192,12 @@ export function settlePending(s){
     else{const payments=splitPot(p.entries.reduce((a,en)=>a+en.stake,0),winners.map(en=>({id:en.user,weight:p.format==='match'?en.stake:1})));for(const [user,amount] of Object.entries(payments))cash(s,user,p.group,amount,'payout',p.title);p.status='settled';p.payments=payments;}
   }
 }
-export function settle(s,eventId,input){const e=eventFor(s,eventId),r=normalizeResult(input,e);if(e.result){fail(e.result===r.winner,'O resultado já foi liquidado.');if(r.home===undefined||e.scores)return;}e.result=r.winner;if(r.home!==undefined)e.scores={home:r.home,away:r.away};settlePending(s);}
+export function settle(s,eventId,input){
+ const e=eventFor(s,eventId),r=normalizeResult(input,e);fail(!resultConflicts(e,r),'O resultado, marcador ou estatísticas já foram liquidados.');
+ e.result=r.winner;if(r.home!==undefined)e.scores={home:r.home,away:r.away};
+ for(const field of ['players','stats'])if(r[field]){e[field]??={};for(const [key,values]of Object.entries(r[field]))e[field][key]={...e[field][key],...values};}
+ settlePending(s);
+}
 export function recalculateGroup(s,group){
   const g=s.groups.find(g=>g.id===group);const before=Object.fromEntries(g.members.map(u=>[u,s.wallets[group][u].cash]));
   for(const u of g.members){const w=s.wallets[group][u];w.cash=g.bankroll+w.grants+s.ledger.filter(l=>l.group===group&&l.user===u&&l.kind==='demo-history').reduce((a,l)=>a+l.amount,0);}
@@ -204,6 +215,13 @@ export function expireChallenges(s,now=Date.now()) {
   for(const c of s.challenges.filter(c=>c.status==='open'&&(eventFor(s,c.event).start<=now||s.groups.find(g=>g.id===c.group).end<=now))){cash(s,c.user,c.group,c.stake,'refund','Desafio expirado');c.status='void';c.expired=true;}
 }
 
+export function needsResultExpiry(event,now=Date.now()){
+ return !event.demo&&(event.settlementDeadline||event.start+48*3600000)<=now&&(!event.result||(event.playerResultsRequired||event.statResultsRequired)&&!event.detailsExpired);
+}
 export function expireUnresolved(s,now=Date.now()){
-  for(const e of s.events.filter(e=>!e.demo&&!e.result&&(e.settlementDeadline||e.start+48*3600000)<=now))settle(s,e.id,'void');
+  for(const e of s.events.filter(e=>needsResultExpiry(e,now))){
+    if(!e.result)settle(s,e.id,'void');
+    if(e.playerResultsRequired||e.statResultsRequired){e.detailsExpired=true;if(e.playerResultsRequired)e.playersExpired=true;}
+  }
+  settlePending(s);
 }

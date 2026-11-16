@@ -1,5 +1,5 @@
 import {settle} from './engine.js';
-import {normalizeResult} from '../public/markets.js';
+import {normalizeResult,normalizeMarket,filterMarketQuotes,resultConflicts} from '../public/markets.js';
 import {fetchKalshi,sameTennisContract} from './kalshi-feed.js';
 import {fetchPropLine} from './propline.js';
 import {COMPETITION_NAMES,competitionName} from '../public/competitions.js';
@@ -18,11 +18,11 @@ export function normalizeFeed(raw){
     assert(e.outcomes&&Object.keys(e.outcomes).length<=100&&['home','away'].every(k=>Object.hasOwn(e.outcomes,k)),'Mercado vencedor em falta.');
     const outcomes={},marketInfo={};for(const [key,value] of Object.entries(e.outcomes)){
       assert(/^[a-zA-Z0-9:_.-]{1,80}$/.test(key)&&typeof value==='number'&&Number.isFinite(value)&&value>1&&value<=1000,'Odd inválida.');outcomes[key]=value;
-      if(!['home','away','draw'].includes(key)){const m=e.marketInfo?.[key];assert(m&&['total','spread'].includes(m.kind)&&Number.isFinite(m.point)&&Number.isInteger(m.point*2)&&Math.abs(m.point)<=10000&&(m.kind==='total'?['over','under']:['home','away']).includes(m.side),'Linha de mercado inválida.');marketInfo[key]={kind:m.kind,point:m.point,side:m.side};}
+      if(!['home','away','draw'].includes(key))marketInfo[key]=normalizeMarket(e.marketInfo?.[key],e.sport);
     }
     return {id:e.id,sport:e.sport,league:competitionName(e.league),home:e.home,away:e.away,start:e.start,updated:e.updated,outcomes,marketInfo,providerSport:Object.hasOwn(COMPETITION_NAMES,e.providerSport)?e.providerSport:undefined,homeCode:e.home.slice(0,3).toUpperCase(),awayCode:e.away.slice(0,3).toUpperCase(),homeColor:'blue',awayColor:'coral',result:null,demo:false};
   });
-  const results=raw.results.map(r=>{assert(typeof r.event==='string'&&/^[A-Za-z0-9:_.-]{1,150}$/.test(r.event),'Resultado sem jogo.');return {event:r.event,winner:r.winner,...r.home!==undefined?{home:r.home,away:r.away}:{}};});
+  const results=raw.results.map(r=>{assert(typeof r.event==='string'&&/^[A-Za-z0-9:_.-]{1,150}$/.test(r.event),'Resultado sem jogo.');return {event:r.event,winner:r.winner,...r.home!==undefined?{home:r.home,away:r.away}:{},...r.players!==undefined?{players:r.players}:{},...r.stats!==undefined?{stats:r.stats}:{}};});
   return {events,results,coverage:raw.coverage};
 }
 export function normalizeOdds(rows,scores){
@@ -44,12 +44,18 @@ export function normalizeOdds(rows,scores){
 export function mergeFeed(s,batch){
   for(const id of batch.invalidated||[]){const e=s.events.find(e=>e.id===id&&!e.demo);if(e){e.updated=0;if(e.provider==='kalshi')e.preflightAt=0;}}
   for(const e of batch.events){const old=s.events.find(x=>x.id===e.id);assert(!old?.demo,'O fornecedor tentou substituir um jogo de demonstração.');if(old?.provider==='kalshi'&&!sameTennisContract(old,e)){old.updated=0;old.preflightAt=0;continue;}if(old){const {result,scores}=old;Object.assign(old,e,{result,scores,...e.provider==='kalshi'?{preflightAt:e.preflightAt||0}:{}});}else s.events.push(e);}
-  for(const r of batch.results){const e=s.events.find(e=>e.id===r.event&&!e.demo);if(!e)continue;const result=normalizeResult(r,e);const scoreRequired=Object.keys(e.marketInfo||{}).length>0||s.bets.some(b=>b.status==='pending'&&b.legs.some(l=>l.event===e.id&&l.market));assert(result.winner==='void'||result.home!==undefined||!scoreRequired,'O fornecedor não enviou o marcador necessário.');if(!e.result)settle(s,e.id,result);else if(e.result===result.winner&&result.home!==undefined&&!e.scores)settle(s,e.id,result);else if(e.result!==result.winner||(result.home!==undefined&&e.scores&&(result.home!==e.scores.home||result.away!==e.scores.away))){s.feed.corrections??=[];if(!s.feed.corrections.some(x=>x.event===e.id&&x.winner===result.winner&&x.home===result.home&&x.away===result.away))s.feed.corrections.push({...result,event:e.id,at:Date.now()});}}
+  for(const r of batch.results){
+   const e=s.events.find(e=>e.id===r.event&&!e.demo);if(!e)continue;const result=normalizeResult(r,e);
+   const scoreRequired=Object.keys(e.marketInfo||{}).length>0||s.bets.some(b=>b.status==='pending'&&b.legs.some(l=>l.event===e.id&&l.market));assert(result.winner==='void'||result.home!==undefined||!scoreRequired,'O fornecedor não enviou o marcador necessário.');
+   const changed=resultConflicts(e,result);
+   if(changed){s.feed.corrections??=[];const signature=JSON.stringify(result);if(!s.feed.corrections.some(x=>x.event===e.id&&x.signature===signature))s.feed.corrections.push({...result,event:e.id,at:Date.now(),signature});}
+   else settle(s,e.id,result);
+  }
   Object.assign(s.feed,{configured:true,updated:Date.now(),coverage:[...new Set([...(s.feed.coverage||[]),...batch.coverage])],oddsPaused:!!batch.oddsPaused,error:batch.error||null});
 }
 async function readJson(url,headers){const r=await fetch(url,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('Fornecedor indisponível ou cobertura não suportada.');const text=await r.text();assert(Buffer.byteLength(text)<=3000000,'Resposta demasiado grande.');return JSON.parse(text);}
 async function fetchPrimaryBatch(config,usage,pending=[]){
-  if(config.url){const u=new URL(config.url);assert(u.protocol==='https:','O feed deve usar HTTPS.');return normalizeFeed(await readJson(u,{Authorization:`Bearer ${config.token||''}`}));}
+  if(config.url){const u=new URL(config.url);assert(u.protocol==='https:','O feed deve usar HTTPS.');const batch=normalizeFeed(await readJson(u,{Authorization:`Bearer ${config.token||''}`}));batch.events=batch.events.map(e=>filterMarketQuotes(e,config.extendedMarkets));return batch;}
   if(config.provider==='propline'){
     const legacy=pending.filter(e=>e.id?.startsWith('odds:'));
     assert(!legacy.length||config.key,'Mantém ODDS_API_KEY até liquidar as apostas anteriores.');
@@ -57,7 +63,7 @@ async function fetchPrimaryBatch(config,usage,pending=[]){
     let raw,validated;try{raw=await fetchPropLine({...config,pendingEvents:pending},usage);validated=normalizeFeed(raw);}catch(error){if(old?.results.length)return {...old,oddsPaused:true,error:'PropLine indisponível; resultados anteriores atualizados.'};throw error;}
     const batch={...raw,...validated};
     if(legacyError)batch.error=legacyError;
-    batch.events=batch.events.map((e,i)=>({...e,provider:'propline',providerEventId:raw.events[i].providerEventId,providerHomeId:raw.events[i].providerHomeId,providerAwayId:raw.events[i].providerAwayId,providerHomeKey:raw.events[i].providerHomeKey,providerAwayKey:raw.events[i].providerAwayKey}));
+    batch.events=batch.events.map((e,i)=>({...filterMarketQuotes(e,config.extendedMarkets),provider:'propline',providerBook:raw.events[i].providerBook,providerEventId:raw.events[i].providerEventId,providerEspnEventId:raw.events[i].providerEspnEventId,providerHomeId:raw.events[i].providerHomeId,providerAwayId:raw.events[i].providerAwayId,providerHomeKey:raw.events[i].providerHomeKey,providerAwayKey:raw.events[i].providerAwayKey}));
     if(old)batch.results.push(...old.results);
     return batch;
   }

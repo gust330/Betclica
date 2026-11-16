@@ -8,6 +8,14 @@ export function upgradeState(s){
   s.awards??=[];s.audit??=[];s.version=2;
   for(const g of s.groups){g.season??=1;g.history??=[];g.results??={};g.inviteExpires??=Date.now()+7*86400000;g.promotion??=g.demo?{id:'welcome',percent:10,cap:2500,expires:g.end}:null;}
   for(const event of s.events.filter(e=>e.demo&&e.sport!=='tennis')){event.marketInfo??={};const line=event.sport==='football'?2.5:215.5;for(const side of ['over','under']){const key=`total:${side}:${line}`;event.outcomes[key]??=1.9;event.marketInfo[key]??={kind:'total',side,point:line};}}
+  for(const event of s.events.filter(e=>e.demo&&e.sport==='football')){
+    const examples=[['btts:yes',1.85,{kind:'btts',side:'yes'}],['btts:no',1.95,{kind:'btts',side:'no'}],['double_chance:home_draw',1.42,{kind:'double_chance',side:'home_draw'}],['double_chance:away_draw',1.62,{kind:'double_chance',side:'away_draw'}],['double_chance:home_away',1.35,{kind:'double_chance',side:'home_away'}],['draw_no_bet:home',1.7,{kind:'draw_no_bet',side:'home'}],['draw_no_bet:away',2.05,{kind:'draw_no_bet',side:'away'}],['correct_score:2:1',8.5,{kind:'correct_score',home:2,away:1}]];
+    for(const direction of ['under','over'])examples.push([`team_total:home:${direction}:1.5`,1.9,{kind:'team_total',side:'home',direction,point:1.5}]);
+    for(const [stat,side,point]of [['corners','total',9.5],['corners','home',4.5],['shots','total',24.5],['shots_on_target','home',4.5]])for(const direction of ['under','over'])examples.push([`stat_total:${stat}:${side}:${direction}:${point}`,1.9,{kind:'stat_total',stat,side,direction,point}]);
+    // Explicit local demonstration identities; never presented as real provider players or quotes.
+    for(const [id,name]of [['900000001','Avançado da casa'],['900000002','Avançado visitante']])for(const point of [.5,1.5])examples.push([`player:espn:${id}:goals:over:${point}`,point===.5?2.3:6.5,{kind:'player',stat:'goals',playerId:'espn:'+id,playerName:name,point,direction:'over'}]);
+    for(const [key,value,market]of examples){event.outcomes[key]??=value;event.marketInfo[key]??=market;}
+  }
   return s;
 }
 function rules(c){

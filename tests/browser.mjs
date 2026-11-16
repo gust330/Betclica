@@ -14,6 +14,7 @@ import {normalizeKalshiEvent} from '../src/kalshi.js';
 import {checkMotion} from './helpers/motion.mjs';
 import {checkTeamLogos} from './helpers/team-logos.mjs';
 import {checkDateSelector} from './helpers/date-selector.mjs';
+import {checkMarketBoard} from './helpers/market-board.mjs';
 
 const temp=mkdtempSync(join(tmpdir(),'bancada-qa-'));
 const port=Number(process.env.BANCADA_TEST_PORT||4183),base=`http://127.0.0.1:${port}`;
@@ -48,6 +49,7 @@ try {
   checks.push('Existing API competition keys render as original names on narrow phones');
   await checkTeamLogos({S,ev,wait,checks});
   await checkMotion({S,ev,wait,checks});
+  await checkMarketBoard({S,ev,wait,checks});
   await S('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   assert((await ev('document.body.innerText')).includes('Demonstração'));checks.push('Clear demo identity');
   assert((await ev('document.title')).startsWith('Betclica'));
@@ -56,7 +58,7 @@ try {
   await click('[data-action="mode"][data-mode="pools"]');await click('[data-action="enterPool"]');
   assert(await ev(`Array.from(document.querySelectorAll('#enter-form select option')).every(o=>['home','away','draw'].includes(o.value))`));await click('[data-action="close"]');await click('[data-action="mode"][data-mode="sportsbook"]');checks.push('Pool entry offers only valid winner/draw picks');
   await click('[data-action="event"][data-event="e2"]');await ev(`document.querySelector('#sheet [data-action=odd][data-outcome="total:over:2.5"]').focus()`);await click('#sheet [data-action="odd"][data-outcome="total:over:2.5"]');assert.equal(await ev('document.activeElement.closest("dialog")?.id'),'sheet','Replacing an open dialog must retain keyboard focus inside it');
-  assert((await ev('document.querySelector("#sheet").innerText')).includes('Mais de 2.5'));await click('[data-action="removeLeg"]');await click('[data-action="close"]');checks.push('Totals market feeds the same stake drawer');
+  assert(await ev('!!document.querySelector("#sheet .market-board")'),'Selecting an odd stays in the market board');await click('#sheet [data-action="slip"]');assert((await ev('document.querySelector("#sheet").innerText')).includes('Mais de 2.5'));await click('[data-action="removeLeg"]');await click('[data-action="close"]');checks.push('Totals market board keeps selection in place and feeds the same stake drawer');
   await click('[data-action="odd"][data-event="e1"][data-outcome="home"]');await click('[data-action="slip"]');
   assert(await ev('document.querySelector("#sheet").open'));assert.equal(await ev('document.activeElement.closest("dialog")?.id'),'sheet');
   await fill('#bet-form [name=stake]','20');await ev('document.querySelector("#bet-form").requestSubmit()');await wait('!!document.querySelector(".bet-receipt")');

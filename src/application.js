@@ -1,7 +1,7 @@
 import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
-import {createDemo,execute,snapshot,settle,expireChallenges,expireUnresolved,messagePage,ledgerPage,seasonHistory,activityPage} from './engine.js';
+import {createDemo,execute,snapshot,settle,expireChallenges,expireUnresolved,needsResultExpiry,pendingEvents,messagePage,ledgerPage,seasonHistory,activityPage} from './engine.js';
 import {upgradeState,createGroup,joinGroup,rotateInvite,startNextSeason,saveProfile,publicUser} from './leagues.js';
 import {Auth,verifyGoogleToken,sendLoginEmail} from './auth.js';
 import {fetchBatch,mergeFeed} from './feed.js';
@@ -33,10 +33,10 @@ export async function createApplication({env=process.env,store:providedStore,def
  if(!secret||secret.length<32)throw new Error('AUTH_SECRET estável é obrigatório com base de dados remota.');
  const auth=new Auth(store.db,{secret,send:sendLoginEmail});await auth.ready;
  const demoAllowed=!production&&env.ALLOW_DEMO!=='0';
- const feedConfig={url:env.SPORTS_FEED_URL,token:env.SPORTS_FEED_TOKEN,key:env.ODDS_API_KEY,budget:Number(env.ODDS_MONTHLY_BUDGET||450),leagues:env.ODDS_API_SPORTS?.split(',').map(s=>s.trim()),provider:env.SPORTS_PROVIDER||(env.PROPLINE_API_KEY?'propline':'odds-api'),proplineKey:env.PROPLINE_API_KEY,proplineBudget:Number(env.PROPLINE_DAILY_BUDGET||900),proplineLeagues:env.PROPLINE_SPORTS?.split(',').map(s=>s.trim()),proplineBook:env.PROPLINE_BOOKMAKER||'betclic_pt',kalshi:env.KALSHI_TENNIS==='1',kalshiBudget:Number(env.KALSHI_DAILY_BUDGET||5000)};
+ const feedConfig={extendedMarkets:env.EXTENDED_MARKETS==='1',url:env.SPORTS_FEED_URL,token:env.SPORTS_FEED_TOKEN,key:env.ODDS_API_KEY,budget:Number(env.ODDS_MONTHLY_BUDGET||450),leagues:env.ODDS_API_SPORTS?.split(',').map(s=>s.trim()),provider:env.SPORTS_PROVIDER||(env.PROPLINE_API_KEY?'propline':'odds-api'),proplineKey:env.PROPLINE_API_KEY,proplineBudget:Number(env.PROPLINE_DAILY_BUDGET||900),proplineLeagues:env.PROPLINE_SPORTS?.split(',').map(s=>s.trim()),proplineBook:env.PROPLINE_BOOKMAKER||'betclic_pt',kalshi:env.KALSHI_TENNIS==='1',kalshiBudget:Number(env.KALSHI_DAILY_BUDGET||5000)};
  if(!['propline','odds-api'].includes(feedConfig.provider))throw new Error('SPORTS_PROVIDER inválido.');
  const configured=!!(feedConfig.kalshi||feedConfig.url||(feedConfig.provider==='propline'?feedConfig.proplineKey:feedConfig.key));
- const config=()=>({google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),email:!!(env.RESEND_API_KEY&&env.EMAIL_FROM),demo:demoAllowed,feed:configured,tennis:feedConfig.kalshi,tennisBudget:feedConfig.kalshiBudget,production,origin,supportEmail});
+ const config=()=>({google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),email:!!(env.RESEND_API_KEY&&env.EMAIL_FROM),demo:demoAllowed,feed:configured,extendedMarkets:feedConfig.extendedMarkets,tennis:feedConfig.kalshi,tennisBudget:feedConfig.kalshiBudget,production,origin,supportEmail});
  const cookie=token=>`betclica=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${production?'; Secure':''}`;
  async function login(res,old,user,demo){await auth.logout(old);res.setHeader('Set-Cookie',cookie(await auth.createSession(user,demo)));}
  async function syncFeed(){
@@ -48,8 +48,7 @@ export async function createApplication({env=process.env,store:providedStore,def
    if(Date.now()-(current.feed.attempt||0)<720000)return {ok:true,throttled:true};
    await store.mutate(s=>{s.feed.attempt=Date.now();},lease);
    const usage=structuredClone(current.feed.usage||{});
-   const ids=new Set([...current.bets.filter(b=>b.status==='pending').flatMap(b=>b.legs.map(l=>l.event)),...current.challenges.filter(c=>c.status==='matched').map(c=>c.event),...current.pools.filter(p=>p.status==='open'&&p.entries.length).flatMap(p=>p.events)]);
-   const batch=await fetchBatch({...feedConfig,knownEvents:current.events.filter(e=>!e.demo),deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,current.events.filter(e=>ids.has(e.id)&&!e.result));
+   const batch=await fetchBatch({...feedConfig,knownEvents:current.events.filter(e=>!e.demo),deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,pendingEvents(current));
    await store.mutate(s=>{s.feed.usage=usage;mergeFeed(s,batch);},lease);return {ok:true,configured:true};
   }catch{await store.mutate(s=>{s.feed.configured=configured;s.feed.error='Sincronização indisponível: verifica cobertura, chave e orçamento. As odds antigas não aceitam entradas.';},lease).catch(()=>{});return {ok:false,error:'Sincronização indisponível.'};}
   finally{await store.releaseLease(lease.name,lease.token);}
@@ -89,7 +88,7 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
  if(url.pathname.startsWith('/api/')){
   if(req.method==='GET'&&url.pathname==='/api/bootstrap')return json(res,200,{account:session?{...publicUser(state.users.find(u=>u.id===session.user)),demo:!!session.demo}:null,groups:session?myGroups(session):[],config:config()});
   if(req.method==='GET'&&url.pathname==='/api/account/export'){requireSession(session);res.setHeader('Content-Disposition','attachment; filename="betclica-dados.json"');return json(res,200,accountData(state,session.user));}
-  if(req.method==='GET'&&url.pathname==='/api/state'){requireSession(session);if((configured||state.events.some(e=>e.provider==='kalshi'&&!e.result&&e.settlementDeadline))&&Date.now()-(state.feed.attempt||0)>=720000){if(defer)defer(syncFeed());else{await syncFeed();state=await store.read();}}const group=url.searchParams.get('group')||myGroups(session)[0]?.id;if(state.events.some(e=>!e.demo&&!e.result&&(e.settlementDeadline||e.start+48*3600000)<=Date.now()))await mutate(s=>expireUnresolved(s));if(state.challenges.some(c=>c.status==='open'&&(state.events.find(e=>e.id===c.event)?.start<=Date.now()||state.groups.find(g=>g.id===c.group)?.end<=Date.now())))await mutate(s=>expireChallenges(s));return json(res,200,getSnapshot(session,group));}
+  if(req.method==='GET'&&url.pathname==='/api/state'){requireSession(session);if((configured||state.events.some(e=>e.provider==='kalshi'&&!e.result&&e.settlementDeadline))&&Date.now()-(state.feed.attempt||0)>=720000){if(defer)defer(syncFeed());else{await syncFeed();state=await store.read();}}const group=url.searchParams.get('group')||myGroups(session)[0]?.id;if(state.events.some(e=>needsResultExpiry(e)))await mutate(s=>expireUnresolved(s));if(state.challenges.some(c=>c.status==='open'&&(state.events.find(e=>e.id===c.event)?.start<=Date.now()||state.groups.find(g=>g.id===c.group)?.end<=Date.now())))await mutate(s=>expireChallenges(s));return json(res,200,getSnapshot(session,group));}
   if(req.method==='GET'&&['/api/messages','/api/ledger','/api/activity','/api/history'].includes(url.pathname)){
    requireSession(session);const group=url.searchParams.get('group');getSnapshot(session,group);
    const before=url.searchParams.get('before')||undefined;
@@ -119,6 +118,11 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
     const g=s.groups.find(g=>g.id===c.group);if(!g||!g.members.includes(session.user)||!!g.demo!==!!session.demo)throw new Error('Liga não encontrada.');
     if(!Number.isSafeInteger(c.season)||c.season<1)throw Object.assign(new Error('Atualiza a página antes de confirmar a época.'),{status:400,reason:'season_required',retryable:false});
     if(c.season!==g.season)throw Object.assign(new Error('A época mudou. Atualiza os dados e revê a ação antes de confirmar.'),{status:409,reason:'season_changed',retryable:false});
+    if(!g.demo&&c.type==='bet'&&Array.isArray(c.legs))for(const leg of c.legs){
+     const market=s.events.find(e=>e.id===leg.event)?.marketInfo?.[leg.outcome];if(!market||['total','spread'].includes(market.kind))continue;
+     if(!feedConfig.extendedMarkets)throw new Error('Novas entradas nestes mercados estão desativadas. As apostas aceites continuam a liquidar.');
+     if(leg.marketVersion!==1)throw Object.assign(new Error('Atualiza a página para confirmar este tipo de mercado.'),{status:409,reason:'market_version',retryable:false});
+    }
     if(unavailable)throw unavailable;
     if(!checked){
      const events=commandTennisEvents(s,c);

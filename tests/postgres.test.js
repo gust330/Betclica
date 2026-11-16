@@ -4,6 +4,8 @@ import {createPostgresStore,createSqliteStore} from '../src/storage.js';
 import {initialState,createApplication} from '../src/application.js';
 import {Auth} from '../src/auth.js';import {importSqlite} from '../scripts/import-sqlite.mjs';
 import {executeOnce} from '../src/operations.js';import {execute} from '../src/engine.js';import {randomUUID} from 'node:crypto';
+import {createDemo,settle} from '../src/engine.js';
+import {upgradeState} from '../src/leagues.js';
 const url=process.env.TEST_DATABASE_URL;
 if(!url)throw new Error('Set TEST_DATABASE_URL to a disposable Postgres database; this test replaces its betclica_* tables.');
 if(!/^(localhost|127\.0\.0\.1)$/.test(new URL(url).hostname)||!new URL(url).pathname.endsWith('_test'))throw new Error('Tests require a local database ending in _test.');
@@ -37,4 +39,20 @@ test('Postgres: concurrent wallets, rollback, atomic auth, leases, cold instance
   assert.equal((await importSqlite(join(temp,'source.sqlite'),{connectionString:url,apply:true})).applied,true);assert.equal((await a.read()).users.length,6);assert.equal((await auth.session(old)).user,'u1');
   await assert.rejects(()=>importSqlite(join(temp,'source.sqlite'),{connectionString:url,apply:true}),/refusing to overwrite/);
  }finally{await a.close();await b.close();rmSync(temp,{recursive:true,force:true});}
+});
+test('Postgres: concurrent mixed-market replay and late scorer/stat delivery debit/pay exactly once',async()=>{
+ const a=await createPostgresStore(url,{migrate:true}),b=await createPostgresStore(url);
+ try{
+  await a.mutate(s=>Object.assign(s,upgradeState(createDemo()),{operations:[]}));
+  const command={type:'bet',group:'g1',stake:1000,legs:[{event:'e1',outcome:'player:espn:900000001:goals:over:0.5'},{event:'e2',outcome:'btts:yes'},{event:'e3',outcome:'stat_total:corners:total:over:9.5'}],operation:{id:randomUUID(),createdAt:Date.now()}};
+  const [first,replay]=await Promise.all([a,b].map(store=>store.mutate(s=>executeOnce(s,'u1',command,()=>execute(s,'u1',command)))));
+  assert.equal(first.result.id,replay.result.id);assert.equal((await a.read()).wallets.g1.u1.cash,99000);
+  await a.mutate(s=>{settle(s,'e1',{winner:'home',home:2,away:0});settle(s,'e2',{winner:'home',home:2,away:1});settle(s,'e3',{winner:'home',home:1,away:0});});
+  assert.equal((await a.read()).bets[0].status,'pending');
+  const result={winner:'home',home:2,away:0,players:{'espn:900000001':{appeared:true,goals:1}}};
+  await Promise.all([a,b].map(store=>store.mutate(s=>settle(s,'e1',result))));
+  assert.equal((await a.read()).bets[0].status,'pending');
+  await Promise.all([a,b].map(store=>store.mutate(s=>settle(s,'e3',{winner:'home',home:1,away:0,stats:{corners:{home:4,away:6}}}))));
+  const final=await a.read();assert.equal(final.bets.length,1);assert.equal(final.bets[0].payout,8085);assert.equal(final.wallets.g1.u1.cash,107085);assert.equal(final.ledger.filter(row=>row.kind==='payout').length,1);
+ }finally{await a.close();await b.close();}
 });
