@@ -296,6 +296,13 @@ export async function fetchPropLine(config,usage){
  }
  // Fetch primary prices across the batch before spending time/quota on optional
  // player identity. Failed enrichment must not erase an already validated quote.
+ if(config.onPrimary&&prepared.length){
+  const events=prepared.flatMap(entry=>entry.normalized.events),coverage=[...new Set([...batch.coverage,...prepared.flatMap(entry=>entry.normalized.coverage)])];
+  const invalidated=[...batch.invalidated,...prepared.flatMap(entry=>known.filter(e=>e.providerSport===entry.league&&!entry.normalized.events.some(row=>row.id===e.id)).map(e=>e.id))];
+  const report={...batch.marketCoverage,leagues:prepared.map(entry=>marketCoverageFor(entry.rows,entry.normalized.events,entry.league))};
+  await config.onPrimary({...batch,events,coverage,invalidated,marketCoverage:report});
+ }
+ function marketCoverageFor(rows,events,league){return marketCoverage(rows,events,league,config.proplineBook||'betclic_pt',config.extendedMarkets);}
  for(const entry of prepared){
   const {league}=entry;
   if(config.extendedMarkets&&league.startsWith('soccer_'))try{
@@ -303,7 +310,7 @@ export async function fetchPropLine(config,usage){
    const normalized=normalizePropLine(rows,[],league,known,config.proplineBook);entry.rows=rows;entry.normalized=normalized;
   }catch{batch.error='Identidades dos mercados por confirmar; cotações principais preservadas.';}
   const b=entry.normalized;batch.events.push(...b.events);batch.coverage.push(...b.coverage);
-  batch.marketCoverage.leagues.push(marketCoverage(entry.rows,b.events,league,config.proplineBook||'betclic_pt',config.extendedMarkets));
+  batch.marketCoverage.leagues.push(marketCoverageFor(entry.rows,b.events,league));
   batch.invalidated.push(...known.filter(e=>e.providerSport===league&&!b.events.some(row=>row.id===e.id)).map(e=>e.id));
  }
  if(batch.error&&!successful)throw new Error(batch.error);

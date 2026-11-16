@@ -245,16 +245,35 @@ async function refreshEventQuotes(eventId){
  const current=()=>version===quoteVersion&&data?.user===context.user&&data?.group.id===context.group&&data?.group.season===context.season&&sheet.open&&sheet.dataset.surface==='markets'&&sheet.querySelector('.market-board')?.dataset.event===eventId;
  const bar=sheet.querySelector('.event-quote-refresh');if(!bar)return;
  bar.querySelector('[role=status]').textContent='A consultar as cotações desta competição…';bar.querySelector('button').setAttribute('aria-disabled','true');sheet.querySelector('.market-board').setAttribute('aria-busy','true');
- if(!quoteRequests.has(key))quoteRequests.set(key,api('/api/feed/quotes',{event:eventId,group:context.group}).finally(()=>quoteRequests.delete(key)));
+ if(!quoteRequests.has(key))quoteRequests.set(key,api('/api/feed/quotes',{event:eventId,group:context.group,follow:1}).finally(()=>quoteRequests.delete(key)));
  try{
-  const result=await quoteRequests.get(key);if(!current())return;
+  let result=await quoteRequests.get(key);if(!current())return;
+  if(result.refresh?.status==='busy'){
+   bar.querySelector('[role=status]').textContent='A aguardar as cotações da atualização em curso…';
+   const deadline=Date.now()+45000;let retried=false,requestId=result.refresh.requestId,finished=result.state.feed.refresh?.finishedAt||0,updated=result.state.feed.updated||0;
+   while(current()&&Date.now()<deadline&&result.refresh?.status==='busy'){
+    await new Promise(resolve=>setTimeout(resolve,1000));if(!current())return;
+    const next=await api('/api/state?group='+encodeURIComponent(context.group)+'&passive=1');if(!current())return;
+    const event=next.events.find(e=>e.id===eventId),progress=next.feed.refresh;
+    result={...result,state:next};
+    if(next.user!==context.user||next.group.season!==context.season||!event||event.result||event.start<=Date.now()){result.refresh={status:'unavailable'};break;}
+    if(['home','draw','away'].some(key=>Object.hasOwn(event.outcomes,key)&&Date.now()-quoteUpdatedAt(event,key)<900000)){result.refresh={status:'updated'};break;}
+    if(requestId&&progress?.requestId===requestId&&progress?.finishedAt&&progress.outcome){result.refresh=progress.outcome;break;}
+    if(progress?.finishedAt>finished||progress&&Date.now()>=progress.expiresAt||!progress&&(next.feed.updated||0)>updated){
+     if(retried){result.refresh={status:'unavailable'};break;}
+     retried=true;result=await api('/api/feed/quotes',{event:eventId,group:context.group,follow:1});requestId=result.refresh?.requestId;finished=result.state.feed.refresh?.finishedAt||0;updated=result.state.feed.updated||0;
+    }
+   }
+   if(result.refresh?.status==='busy')result.refresh={status:'delayed'};
+  }
+  if(!current())return;
   if(data!==previous||busy){bar.querySelector('[role=status]').textContent='Os dados da liga mudaram. Volta a consultar as cotações.';bar.querySelector('button').removeAttribute('aria-disabled');sheet.querySelector('.market-board').removeAttribute('aria-busy');return;}
   const active=document.activeElement,scroll=sheet.scrollTop,details=[...sheet.querySelectorAll('details')].map(d=>d.open),category=sheet.querySelector('.market-categories [aria-pressed=true]')?.dataset.category||'all';
   const selector=active?.id?'#'+CSS.escape(active.id):active?.dataset.action?'[data-action="'+CSS.escape(active.dataset.action)+'"]'+['event','outcome','category'].filter(k=>active.dataset[k]).map(k=>'[data-'+k+'="'+CSS.escape(active.dataset[k])+'"]').join(''):null;
   receiveState(result.state);render();if(data.group.season!==context.season){sheet.close();return;}
   const event=data.events.find(e=>e.id===eventId);if(!event){sheet.close();return;}
   const retry=result.refresh?.retryAt?' Podes tentar de novo às '+time(result.refresh.retryAt)+'.':'';
-  const note=({updated:'Consulta concluída. Só as cotações recentes estão disponíveis.',cooldown:'Esta competição foi consultada há pouco.',budget:'O limite de consultas deste período foi atingido.',inactive:'Esta competição não tem mercados ativos na fonte.',unconfirmed:'A fonte ainda não confirmou a disponibilidade desta competição.',busy:'Já está a decorrer uma atualização. Tenta novamente dentro de instantes.',unavailable:'Não foi possível consultar a fonte. As cotações antigas continuam indisponíveis.'})[result.refresh?.status]||'Não há novas cotações disponíveis.';
+  const note=({updated:'Consulta concluída. Só as cotações recentes estão disponíveis.',cooldown:'Esta competição foi consultada há pouco.',budget:'O limite de consultas deste período foi atingido.',inactive:'Esta competição não tem mercados ativos na fonte.',unconfirmed:'A fonte ainda não confirmou a disponibilidade desta competição.',busy:'Já está a decorrer uma atualização. Tenta novamente dentro de instantes.',delayed:'A atualização está a demorar mais do que o previsto. Tenta novamente dentro de instantes.',unavailable:'Não foi possível consultar a fonte. As cotações antigas continuam indisponíveis.'})[result.refresh?.status]||'Não há novas cotações disponíveis.';
   showEvent(event,note+retry);const tab=sheet.querySelector('[data-action=marketCategory][data-category="'+CSS.escape(category)+'"]');if(tab)await action(tab);
   [...sheet.querySelectorAll('details')].forEach((d,i)=>d.open=!!details[i]);sheet.scrollTop=scroll;if(selector){const target=sheet.querySelector(selector);if(target&&!target.disabled)target.focus({preventScroll:true});}
  }catch(error){if(current()){bar.querySelector('[role=status]').textContent=error.message;bar.querySelector('button').removeAttribute('aria-disabled');sheet.querySelector('.market-board')?.removeAttribute('aria-busy');}}

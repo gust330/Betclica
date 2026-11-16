@@ -11,20 +11,20 @@ import {Auth} from '../src/auth.js';
 const league='soccer_epl',other='soccer_spain_la_liga';
 const liveEvent=(sport=league)=>({id:'propline:'+sport+':match',provider:'propline',providerSport:sport,providerEventId:'match',sport:'football',league:sport,home:'Home',away:'Away',start:Date.now()+3600000,updated:Date.now()-3600000,outcomes:{home:2,draw:3.5,away:4},marketInfo:{},demo:false,result:null});
 const source=(event,price=150)=>({id:'match',home_team:event.home,away_team:event.away,commence_time:new Date(event.start).toISOString(),bookmakers:[{key:'bovada',markets:[{key:'h2h',last_update:new Date(Date.now()).toISOString(),outcomes:[{name:'Home',price},{name:'Away',price:300},{name:'Draw',price:250}]}]}]});
-async function fixture(t,env={}){
+async function fixture(t,env={},background=false){
  const s=upgradeState(createDemo());s.events=[liveEvent(),liveEvent(other)];s.feed.attempt=Date.now();
  const group=createGroup(s,'u1',{name:'Quote refresh',bankroll:100000,days:30,rescueAmount:0,rescueCount:0,rescueThreshold:0});group.members.push('u2');s.wallets[group.id].u2={cash:100000,grants:0,rescues:0};
  const store=await createSqliteStore(':memory:',s);let app;
  const server=http.createServer((req,res)=>app.handler(req,res));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port;
  const settings={NODE_ENV:'test',PUBLIC_ORIGIN:base,AUTH_SECRET:'test-only-demand-refresh-secret-123456',SPORTS_PROVIDER:'propline',PROPLINE_API_KEY:'test-only',PROPLINE_BOOKMAKER:'bovada',PROPLINE_SPORTS:league+','+other,ALLOW_DEMO:'0',...env};
- app=await createApplication({env:settings,store});const auth=new Auth(store.db,{secret:settings.AUTH_SECRET});
+ const tasks=[];app=await createApplication({env:settings,store,...background?{defer:task=>tasks.push(task)}:{}});const auth=new Auth(store.db,{secret:settings.AUTH_SECRET});
  const tokens={};for(const user of ['u1','u2','u3'])tokens[user]=await auth.createSession(user,false);
  const realFetch=globalThis.fetch,calls=[];
  let respond=async url=>new Response(JSON.stringify(url.includes('/scores')?[]:[source(s.events.find(e=>url.includes('/'+e.providerSport+'/'))||s.events[0])]));
  t.mock.method(globalThis,'fetch',async(url,options)=>{url=String(url);if(url.startsWith(base))return realFetch(url,options);calls.push(url);return respond(url,options);});
  const call=async(path,body,user='u2',headers={})=>{const r=await realFetch(base+path,{method:body?'POST':'GET',headers:{cookie:tokens[user]?'betclica='+tokens[user]:'',...body?{'Content-Type':'application/json',Origin:base,'X-Bancada-Client':'web'}:{},...headers},body:body?JSON.stringify(body):undefined});return {status:r.status,body:await r.json()};};
- t.after(async()=>{await new Promise(resolve=>server.close(resolve));await app.close();});
- return {s,store,app,group,call,calls,setRespond:fn=>respond=fn,event:s.events[0],other:s.events[1]};
+ t.after(async()=>{await Promise.allSettled(tasks);await new Promise(resolve=>server.close(resolve));await app.close();});
+ return {s,store,app,group,call,calls,tasks,setRespond:fn=>respond=fn,event:s.events[0],other:s.events[1]};
 }
 
 test('a member refreshes one configured league despite global cooldown and places its actual new price',async t=>{
@@ -78,4 +78,27 @@ test('withdrawn fixtures close only the focused league and cannot accept a stale
  const f=await fixture(t);f.setRespond(async()=>new Response('[]'));
  const r=await f.call('/api/feed/quotes',{event:f.event.id,group:f.group.id});assert.equal(r.status,200);assert.equal(r.body.state.events.find(e=>e.id===f.event.id).updated,0);assert.equal(r.body.state.events.find(e=>e.id===f.other.id).updated,f.other.updated);
  const command={type:'bet',group:f.group.id,season:1,stake:1000,legs:[{event:f.event.id,outcome:'home',odds:2}],operation:{id:randomUUID(),createdAt:Date.now()}};assert.equal((await f.call('/api/command',command)).status,400);assert.equal((await f.store.read()).wallets[f.group.id].u2.cash,100000);
+});
+
+test('queued refresh publishes validated main prices before optional reads finish; passive polling spends no quota',async t=>{
+ const f=await fixture(t,{EXTENDED_MARKETS:'1'},true);await f.store.mutate(s=>{s.feed.attempt=0;s.feed.usage={propline:{day:new Date().toISOString().slice(0,10),used:0,oddsUsed:0,verified:[league]}};});
+ assert.equal((await f.call('/api/state?group='+f.group.id+'&passive=1')).status,200);assert.equal(f.calls.length,0);
+ let release,started;const gate=new Promise(resolve=>release=resolve),ready=new Promise(resolve=>started=resolve);
+ f.setRespond(async url=>{
+  if(url.endsWith('/ids')){started();await gate;return new Response('[]');}
+  if(url.includes('site.api.espn.com'))return new Response('{}');
+  const row=source(f.event);row.home_team_id='espn.soccer:1';row.away_team_id='espn.soccer:2';row.bookmakers[0].markets.push({key:'anytime_goal_scorer',last_update:new Date().toISOString(),outcomes:[{name:'Player',player_id:'espn:100',price:130}]});return new Response(JSON.stringify([row]));
+ });
+ try{
+  const queued=await f.call('/api/feed/quotes',{event:f.event.id,group:f.group.id,follow:1});assert.equal(queued.status,200);assert.equal(queued.body.refresh.status,'busy');assert(queued.body.refresh.requestId);await ready;
+  const before=f.calls.length,view=await f.call('/api/state?group='+f.group.id+'&passive=1');assert.equal(view.body.events[0].outcomes.home,2.5);assert.equal(view.body.feed.refresh.finishedAt,null);assert.equal(view.body.feed.refresh.requestId,queued.body.refresh.requestId);assert.equal(f.calls.length,before);
+  const command={type:'bet',group:f.group.id,season:1,stake:1000,legs:[{event:f.event.id,outcome:'home',odds:2.5}],operation:{id:randomUUID(),createdAt:Date.now()}};assert.equal((await f.call('/api/command',command)).status,200);
+ }finally{release();await Promise.allSettled(f.tasks);}
+ assert((await f.store.read()).feed.refresh.finishedAt);assert.equal((await f.store.read()).wallets[f.group.id].u2.cash,99000);
+});
+
+test('queued cooldown reports a completed outcome instead of leaving a busy job forever',async t=>{
+ const f=await fixture(t,{},true);await f.store.mutate(s=>{s.feed.usage={propline:{day:new Date().toISOString().slice(0,10),used:0,oddsUsed:0,quoteAt:{[league]:Date.now()}}};});
+ const queued=await f.call('/api/feed/quotes',{event:f.event.id,group:f.group.id,follow:1});await Promise.allSettled(f.tasks);
+ const view=await f.call('/api/state?group='+f.group.id+'&passive=1');assert.equal(view.body.feed.refresh.requestId,queued.body.refresh.requestId);assert.equal(view.body.feed.refresh.outcome.status,'cooldown');assert(view.body.feed.refresh.finishedAt);assert.equal(f.calls.length,0);
 });

@@ -51,17 +51,19 @@ export async function createApplication({env=process.env,store:providedStore,def
  async function login(res,old,user,demo){await auth.logout(old);res.setHeader('Set-Cookie',cookie(await auth.createSession(user,demo)));}
  async function syncFeed(focus){
   const lease=await store.acquireLease('feed',120000);if(!lease)return {ok:true,busy:true};
+  let startedAt;
   try{
    await auth.pruneLimits();
    let current=(await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);pruneOperations(s);},lease)).state;
    const proplineFocus=focus?quoteCompetition(current,focus):undefined;
    if(!configured&&!current.events.some(e=>e.provider==='kalshi'&&!e.result&&e.settlementDeadline))return {ok:true,configured:false};
    if(!focus&&Date.now()-(current.feed.attempt||0)<720000)return {ok:true,throttled:true};
-   if(!focus)await store.mutate(s=>{s.feed.attempt=Date.now();},lease);
+   startedAt=Date.now();await store.mutate(s=>{if(!focus)s.feed.attempt=startedAt;s.feed.refresh={startedAt,expiresAt:startedAt+120000,finishedAt:null,league:proplineFocus||null,...focus?.requestId?{requestId:focus.requestId}:{}};},lease);
    const usage=structuredClone(current.feed.usage||{});
-   const batch=await fetchBatch({...feedConfig,proplineFocus,knownEvents:current.events.filter(e=>!e.demo),deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,pendingEvents(current));
-   await store.mutate(s=>{s.feed.usage=usage;mergeFeed(s,batch);},lease);return {ok:true,configured:true,...focus?{refresh:batch.quoteRefresh}:{} };
-  }catch(error){if(error.reason==='quote_unavailable')throw error;await store.mutate(s=>{s.feed.configured=configured;s.feed.error='Sincronização indisponível: verifica cobertura, chave e orçamento. As odds antigas não aceitam entradas.';},lease).catch(()=>{});return {ok:false,error:'Sincronização indisponível.'};}
+   const onPrimary=async primary=>{await store.mutate(s=>{s.feed.usage=structuredClone(usage);mergeFeed(s,primary);},lease);};
+   const batch=await fetchBatch({...feedConfig,proplineFocus,onPrimary,knownEvents:current.events.filter(e=>!e.demo),deadline:Date.now()+40000,reserve:async value=>{await store.mutate(s=>{s.feed.usage=structuredClone(value);},lease);}},usage,pendingEvents(current));
+   await store.mutate(s=>{s.feed.usage=usage;mergeFeed(s,batch);s.feed.refresh.finishedAt=Date.now();if(focus)s.feed.refresh.outcome=batch.quoteRefresh;},lease);return {ok:true,configured:true,...focus?{refresh:batch.quoteRefresh}:{} };
+  }catch(error){if(error.reason==='quote_unavailable')throw error;await store.mutate(s=>{s.feed.configured=configured;s.feed.error='Sincronização indisponível: verifica cobertura, chave e orçamento. As odds antigas não aceitam entradas.';if(s.feed.refresh?.startedAt===startedAt){s.feed.refresh.finishedAt=Date.now();s.feed.refresh.outcome={status:'unavailable'};}},lease).catch(()=>{});return {ok:false,error:'Sincronização indisponível.'};}
   finally{await store.releaseLease(lease.name,lease.token);}
  }
  async function maintenance(){await auth.pruneLimits();await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);pruneOperations(s);});}
@@ -99,7 +101,7 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
  if(url.pathname.startsWith('/api/')){
   if(req.method==='GET'&&url.pathname==='/api/bootstrap')return json(res,200,{account:session?{...publicUser(state.users.find(u=>u.id===session.user)),demo:!!session.demo}:null,groups:session?myGroups(session):[],config:config()});
   if(req.method==='GET'&&url.pathname==='/api/account/export'){requireSession(session);res.setHeader('Content-Disposition','attachment; filename="betclica-dados.json"');return json(res,200,accountData(state,session.user));}
-  if(req.method==='GET'&&url.pathname==='/api/state'){requireSession(session);if((configured||state.events.some(e=>e.provider==='kalshi'&&!e.result&&e.settlementDeadline))&&Date.now()-(state.feed.attempt||0)>=720000){if(defer)defer(syncFeed());else{await syncFeed();state=await store.read();}}const group=url.searchParams.get('group')||myGroups(session)[0]?.id;if(state.events.some(e=>needsResultExpiry(e)))await mutate(s=>expireUnresolved(s));if(state.challenges.some(c=>c.status==='open'&&(state.events.find(e=>e.id===c.event)?.start<=Date.now()||state.groups.find(g=>g.id===c.group)?.end<=Date.now())))await mutate(s=>expireChallenges(s));return json(res,200,getSnapshot(session,group));}
+  if(req.method==='GET'&&url.pathname==='/api/state'){requireSession(session);if(url.searchParams.get('passive')!=='1'&&(configured||state.events.some(e=>e.provider==='kalshi'&&!e.result&&e.settlementDeadline))&&Date.now()-(state.feed.attempt||0)>=720000){if(defer)defer(syncFeed());else{await syncFeed();state=await store.read();}}const group=url.searchParams.get('group')||myGroups(session)[0]?.id;if(state.events.some(e=>needsResultExpiry(e)))await mutate(s=>expireUnresolved(s));if(state.challenges.some(c=>c.status==='open'&&(state.events.find(e=>e.id===c.event)?.start<=Date.now()||state.groups.find(g=>g.id===c.group)?.end<=Date.now())))await mutate(s=>expireChallenges(s));return json(res,200,getSnapshot(session,group));}
   if(req.method==='GET'&&['/api/messages','/api/ledger','/api/activity','/api/history'].includes(url.pathname)){
    requireSession(session);const group=url.searchParams.get('group');getSnapshot(session,group);
    const before=url.searchParams.get('before')||undefined;
@@ -169,6 +171,10 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
    if(session.demo)throw new Error('Cotações indisponíveis para esta conta.');
    const focus={event:c.event,group:c.group,user:session.user};quoteCompetition(state,focus);
    await auth.rate('quotes:'+session.user,20,60000);
+   if(defer&&c.follow===1){
+    const requestId=randomUUID();defer(syncFeed({...focus,requestId}).catch(()=>{}));state=await store.read();
+    return json(res,200,{ok:true,refresh:{status:'busy',requestId},state:getSnapshot(session,focus.group)});
+   }
    const outcome=await syncFeed(focus);state=await store.read();
    return json(res,outcome.ok?200:503,{...outcome,refresh:outcome.refresh||{status:outcome.busy?'busy':'unavailable'},state:getSnapshot(session,focus.group)});
   }

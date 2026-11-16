@@ -92,3 +92,18 @@ test('recent settled accepted events still receive periodic correction checks',a
  t.mock.method(globalThis,'fetch',async url=>new Response(JSON.stringify(String(url).includes('/scores')?[{...row(),status:'final',home_score:90,away_score:100}]:[])));
  const batch=await fetchPropLine({proplineKey:'fake',proplineLeagues:[league],knownEvents:[event]},usage);assert.equal(batch.results.find(r=>r.event===event.id)?.winner,'away');
 });
+
+test('publishing primary prices before enrichment and then the final batch settles an accepted ticket once',async t=>{
+ const {fetchBatch,mergeFeed}=await import('../src/feed.js'),{createDemo,execute}=await import('../src/engine.js'),{upgradeState,createGroup}=await import('../src/leagues.js');
+ const s=upgradeState(createDemo());s.events=[];mergeFeed(s,normalizePropLine([row()],[],league));const group=createGroup(s,'u1',{name:'Early publication',bankroll:100000,days:30,rescueAmount:0,rescueCount:0,rescueThreshold:0}),event=s.events[0];
+ const bet=execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'away',odds:2.3}]});event.start=Date.now()-3600000;let publications=0;
+ t.mock.method(globalThis,'fetch',async url=>new Response(JSON.stringify(String(url).includes('/scores')?[{...row(),status:'final',home_score:90,away_score:100}]:[{...row(),id:'next'}])));
+ const usage={},batch=await fetchBatch({provider:'propline',proplineKey:'test-only',proplineLeagues:[league],knownEvents:[event],onPrimary:async primary=>{publications++;mergeFeed(s,primary);assert.equal(bet.status,'won');assert.equal(s.wallets[group.id].u1.cash,101300);}},usage,[event]);
+ mergeFeed(s,batch);assert.equal(publications,1);assert.equal(bet.payout,2300);assert.equal(s.wallets[group.id].u1.cash,101300);
+});
+
+test('early publication validates duplicate event IDs before invoking the state writer',async t=>{
+ const {fetchBatch}=await import('../src/feed.js');let publications=0;
+ t.mock.method(globalThis,'fetch',async url=>new Response(JSON.stringify(String(url).includes('/scores')?[]:[row(),row()])));
+ await assert.rejects(()=>fetchBatch({provider:'propline',proplineKey:'test-only',proplineLeagues:[league],onPrimary:async()=>{publications++;}},{}),/Identificador/);assert.equal(publications,0);
+});

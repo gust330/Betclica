@@ -56,16 +56,22 @@ export function mergeFeed(s,batch){
   Object.assign(s.feed,{configured:true,updated:Date.now(),coverage:[...new Set([...(s.feed.coverage||[]),...batch.coverage])],oddsPaused:!!batch.oddsPaused,error:batch.error||null,...Object.hasOwn(batch,'marketCoverage')?{marketCoverage:batch.marketCoverage}:{}});
 }
 async function readJson(url,headers){const r=await fetch(url,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('Fornecedor indisponível ou cobertura não suportada.');const text=await r.text();assert(Buffer.byteLength(text)<=3000000,'Resposta demasiado grande.');return JSON.parse(text);}
+function normalizedPropLineBatch(raw,config){
+ const batch={...raw,...normalizeFeed(raw)};
+ batch.events=batch.events.map((e,i)=>({...filterMarketQuotes(e,config.extendedMarkets),provider:'propline',providerBook:raw.events[i].providerBook,providerEventId:raw.events[i].providerEventId,providerEspnEventId:raw.events[i].providerEspnEventId,providerHomeId:raw.events[i].providerHomeId,providerAwayId:raw.events[i].providerAwayId,providerHomeKey:raw.events[i].providerHomeKey,providerAwayKey:raw.events[i].providerAwayKey}));
+ return batch;
+}
 async function fetchPrimaryBatch(config,usage,pending=[]){
   if(config.url){const u=new URL(config.url);assert(u.protocol==='https:','O feed deve usar HTTPS.');const batch=normalizeFeed(await readJson(u,{Authorization:`Bearer ${config.token||''}`}));batch.events=batch.events.map(e=>filterMarketQuotes(e,config.extendedMarkets));return {...batch,marketCoverage:null};}
   if(config.provider==='propline'){
     const legacy=pending.filter(e=>e.id?.startsWith('odds:'));
     assert(!legacy.length||config.key,'Mantém ODDS_API_KEY até liquidar as apostas anteriores.');
     let old,legacyError;try{if(legacy.length)old=await fetchPrimaryBatch({...config,provider:'odds-api',resultsOnly:true},usage,legacy);}catch{legacyError='Resultados antigos indisponíveis no fornecedor original.';}
-    let raw,validated;try{raw=await fetchPropLine({...config,pendingEvents:pending},usage);validated=normalizeFeed(raw);}catch(error){if(old?.results.length)return {...old,oddsPaused:true,error:'PropLine indisponível; resultados anteriores atualizados.'};throw error;}
-    const batch={...raw,...validated};
+    let batch;try{
+     const onPrimary=config.onPrimary?async raw=>{const primary=normalizedPropLineBatch(raw,config);if(old)primary.results.push(...old.results);await config.onPrimary(primary);}:undefined;
+     batch=normalizedPropLineBatch(await fetchPropLine({...config,pendingEvents:pending,onPrimary},usage),config);
+    }catch(error){if(old?.results.length)return {...old,oddsPaused:true,error:'PropLine indisponível; resultados anteriores atualizados.'};throw error;}
     if(legacyError)batch.error=legacyError;
-    batch.events=batch.events.map((e,i)=>({...filterMarketQuotes(e,config.extendedMarkets),provider:'propline',providerBook:raw.events[i].providerBook,providerEventId:raw.events[i].providerEventId,providerEspnEventId:raw.events[i].providerEspnEventId,providerHomeId:raw.events[i].providerHomeId,providerAwayId:raw.events[i].providerAwayId,providerHomeKey:raw.events[i].providerHomeKey,providerAwayKey:raw.events[i].providerAwayKey}));
     if(old)batch.results.push(...old.results);
     return batch;
   }
