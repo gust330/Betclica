@@ -108,6 +108,7 @@ async function fetchPrimaryBatch(config,usage,pending=[]){
 
 export async function fetchBatch(config,usage,pending=[]){
  const native=pending.filter(e=>e.provider==='kalshi'),primary=pending.filter(e=>e.provider!=='kalshi');
+ if(config.proplineFocus)return fetchPrimaryBatch(config,usage,primary);
  if(!config.kalshi&&!native.length)return fetchPrimaryBatch(config,usage,primary);
  const batch={events:[],results:[],coverage:[],invalidated:[],oddsPaused:false},errors=[];
  try{

@@ -1,6 +1,6 @@
 # PropLine setup and provider combinations
 
-Implemented 2026-11-14 from the official https://prop-line.com/docs contract. Credentialed live acceptance remains pending: no PropLine key is configured in this workspace. Mocked tests are not a coverage guarantee.
+Implemented 2026-11-14; expanded2026-11-16. Credentialed current coverage/settlement acceptance remains pending. Mocked tests are not a bookmaker-coverage guarantee.
 
 ## Activate on Vercel
 
@@ -9,7 +9,7 @@ Add Production environment variables:
 ```
 SPORTS_PROVIDER=propline
 PROPLINE_API_KEY=YOUR_PRIVATE_KEY
-PROPLINE_SPORTS=soccer_portugal_primeira_liga,soccer_uefa_champions_league,basketball_nba
+PROPLINE_SPORTS=europe
 PROPLINE_BOOKMAKER=betclic_pt
 PROPLINE_DAILY_BUDGET=900
 ```
@@ -64,10 +64,12 @@ All match headings, featured cards, event sheets and search use original competi
 | soccer_uefa_champions_league | UEFA Champions League |
 | soccer_uefa_europa_league | UEFA Europa League |
 | soccer_uefa_conference_league | UEFA Conference League |
+| soccer_uefa_european_championship | UEFA Euro finals (seasonal) |
+| soccer_fifa_world_cup | FIFA World Cup finals (seasonal) |
 | basketball_nba | NBA |
 | basketball_euroleague | EuroLeague |
 
-The older soccer_uefa_champs_league key is accepted as an alias of soccer_uefa_champions_league. Choose competitions using PROPLINE_SPORTS; existing Vercel environment values do not change when code is deployed. Recommended initial value: Liga Portugal + Champions League + NBA as in the block above. A larger configured catalogue rotates under the existing function deadline and900-request budget: not every league is guaranteed fresh each12-minute cycle. Start with three; increasing catalogue size does not increase the free allowance. Bookmaker coverage still controls whether quotes exist. No live PropLine key is configured locally as of this change, so canonical competition/bookmaker acceptance remains pending.
+The older soccer_uefa_champs_league key remains an alias of soccer_uefa_champions_league. `PROPLINE_SPORTS=europe` expands to six domestic leagues, Champions/Europa, NBA and seasonal men's Euro/World Cup finals; Eredivisie/Conference remain supported for explicit/older configurations. Existing Vercel variables do not change on deployment. Discovery shares a persisted per-window allowance, holding capacity for match-sheet requests; accepted results retain their reserve and priority. Inactive international finals share a six-hour catalogue cache. See [European and international coverage](EUROPEAN-COVERAGE.md) for exact limits, verified historical tournament results, authentication/cooldown rules and activation. Actual selected-book coverage still requires a current authenticated sample.
 
 ### UEFA settlement
 

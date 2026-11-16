@@ -15,9 +15,9 @@ function scoreboard(date=start()){
 }
 const row=(date=start())=>({id:'derby',commence_time:date,home_team_id:home,away_team_id:away});
 const directory=(players=[{player_id:'espn:100',name:'Canonical Player',known_names:['Fábio Player']}])=>({sport_key:league,search:'Fabio Player',players});
-const config={proplineKey:'test-only',proplineBook:'bovada',proplineLeagues:[league],extendedMarkets:true};
+const config={proplineKey:'test-only',proplineBook:'bovada',proplineLeagues:[league],proplineFocus:league,extendedMarkets:true};
 function odds(date=start(),names=['Fábio Player']){
- const stamp=new Date().toISOString();return {...row(date),home_team:'FC Porto',away_team:'Sporting CP',bookmakers:[{key:'bovada',markets:[{key:'h2h',last_update:stamp,outcomes:[{name:'FC Porto',price:100},{name:'Sporting CP',price:200},{name:'Draw',price:250}]},{key:'anytime_goal_scorer',last_update:stamp,outcomes:names.map(name=>({name,price:130,player_id:null}))},{key:'total_corners',last_update:stamp,outcomes:[{name:'Over',point:9.5,price:100}]}]}]};
+ const stamp=new Date(Date.now()).toISOString();return {...row(date),home_team:'FC Porto',away_team:'Sporting CP',bookmakers:[{key:'bovada',markets:[{key:'h2h',last_update:stamp,outcomes:[{name:'FC Porto',price:100},{name:'Sporting CP',price:200},{name:'Draw',price:250}]},{key:'anytime_goal_scorer',last_update:stamp,outcomes:names.map(name=>({name,price:130,player_id:null}))},{key:'total_corners',last_update:stamp,outcomes:[{name:'Over',point:9.5,price:100}]}]}]};
 }
 function mockProvider(t,source,usage,{ids=[],players=directory(),board=scoreboard(source.commence_time),status=200}={}){
  const calls=[];
@@ -116,12 +116,13 @@ test('player discovery stays bounded and cannot spend the reserved result budget
 test('negative player lookups expire, cached positives survive and UTC rollover resets usage',async t=>{
  const source=odds(),usage={};let calls=mockProvider(t,source,usage,{players:directory([])});
  await fetchPropLine(config,usage);const key=league+':fabio player';assert.equal(usage.propline.playerIds[key].id,null);
- usage.propline.playerIds[key].at-=3600001;calls=mockProvider(t,source,usage);assert.equal((await fetchPropLine(config,usage)).marketCoverage.leagues[0].available.players,1);assert.equal(calls.filter(u=>u.includes('/players?')).length,1);
- const used=usage.propline.used;usage.propline.day='2000-01-01';usage.regulation.day='2000-01-01';calls=mockProvider(t,source,usage);await fetchPropLine(config,usage);assert.equal(usage.propline.day,day());assert(usage.propline.used<=used);assert.equal(calls.filter(u=>u.includes('/players?')).length,1);assert.equal(usage.regulation.used,1);
+ usage.propline.playerIds[key].at-=3600001;usage.propline.quoteAt={};calls=mockProvider(t,source,usage);assert.equal((await fetchPropLine(config,usage)).marketCoverage.leagues[0].available.players,1);assert.equal(calls.filter(u=>u.includes('/players?')).length,1);
+ const used=usage.propline.used;usage.propline.day='2000-01-01';usage.propline.quoteAt[league]-=720001;usage.regulation.day='2000-01-01';calls=mockProvider(t,source,usage);await fetchPropLine(config,usage);assert.equal(usage.propline.day,day());assert(usage.propline.used<=used);assert.equal(calls.filter(u=>u.includes('/players?')).length,1);assert.equal(usage.regulation.used,1);
 });
 
 test('global player lookup limit applies across leagues',async t=>{
- const leagues=[league,'soccer_epl','soccer_spain_la_liga'],usage={},source=odds(start(),['One Player','Two Player','Three Player']);source.espn_event_id='401885387';let reads=0;
+ t.mock.method(Date,'now',()=>Date.parse(day()+'T12:00:00Z'));
+ const leagues=[league,'soccer_epl','soccer_spain_la_liga'],usage={propline:{day:day(),used:0,oddsUsed:0,verified:leagues}},source=odds(start(),['One Player','Two Player','Three Player']);source.espn_event_id='401885387';let reads=0;
  t.mock.method(globalThis,'fetch',async url=>{url=String(url);if(url.includes('/players?')){reads++;return new Response(JSON.stringify(directory([])));}return new Response(JSON.stringify(url.includes('/scores')?[]:[structuredClone(source)]));});
- await fetchPropLine({...config,proplineLeagues:leagues},usage);assert.equal(reads,4);
+ await fetchPropLine({...config,proplineFocus:undefined,proplineLeagues:leagues},usage);assert.equal(reads,4);
 });

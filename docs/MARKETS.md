@@ -44,6 +44,8 @@ For related selections inside one game, multiplying the displayed single prices 
 
 ## Free scorer results
 
+Member-triggered match-sheet refresh, the shared request budget and conditional Euro/World Cup finals are described in [European and international coverage](EUROPEAN-COVERAGE.md). Competition expansion does not enable additional player-stat contracts or weaken source-price expiry.
+
 PropLine `/stats` is free but its public `PlayerStatOut` schema has only name, team abbreviation, stat type/value; it does not establish regulation participation or a stable player ID for safe scorer settlement. `/results` grading is paid, so it is not called.
 
 Scorer quotes require a stable `espn:<athlete ID>`, an ESPN event ID, and both stable ESPN club IDs. The public `EventOddsOut` schema does **not** include `espn_event_id`; the adapter joins the free league `/ids` crosswalk by exact provider event ID/observed alias and both ordered club IDs. Known verified identities are reused. Discovery caches the compact league ID map for one hour, shares the existing persisted request budget/backoff and cannot consume the result reserve; merged-result lookups can refresh after one minute. An absent ESPN field on a later ordinary odds response is not an identity contradiction; a supplied conflicting value still suspends the event. Contract source: https://api.prop-line.com/openapi.json .

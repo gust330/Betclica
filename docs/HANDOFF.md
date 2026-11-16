@@ -1,6 +1,20 @@
 # Betclica — continuation handoff
 
-## Current: pre-match scorer identities, 2026-11-16
+## Current: demand refresh, Euro and World Cup, 2026-11-16
+
+User asked to continue implementation and replace Eredivisie/Conference in the proposed profile with men's Euro/World Cup finals when active. `PROPLINE_SPORTS=europe` now expands to Portugal, Premier League, LaLiga, Bundesliga, Serie A, Ligue1, Champions League, Europa League, NBA and the two conditional international finals. Previous explicit lists, older names and accepted obligations remain supported. Do not silently substitute qualifiers, women's/club competitions or outright winners. See [EUROPEAN-COVERAGE.md](EUROPEAN-COVERAGE.md).
+
+Release based on59a9122: authenticated member-only `POST /api/feed/quotes` refreshes one existing event's configured league under the existing feed lease, with eligibility rechecked against fresh state. Due accepted results run first, native tennis is not polled by a football focus request, and the global result-refresh clock is not postponed. League attempts have a shared12-minute cooldown across members/failures/UTC reset. A persisted UTC-window discovery allowance cannot be replenished by repeated focus requests; up to two calls (or half a smaller allowance) are held for foreground use. Initial coverage checks, odds, catalogues, IDs and player search share the540of900discovery cap; accepted results retain their reserve/priority. A lower provider cap/backoff/deadline still wins.
+
+Opening a stale PropLine game requests its league and provides **Atualizar cotações** with persistent accessible status/retry feedback. It preserves category, keyboard focus, open rules and scroll; coalesces duplicate requests; ignores dismissed/changed-context or superseded client data. No15-minute source price expiry is relaxed. Browser cases use isolated synthetic transport; actual API permission/cooldown/concurrency/price-placement behavior is checked over HTTP.
+
+Euro/World Cup use one six-hour provider catalogue cache (four calls/day total while inactive),15-minute failure retry/backoff and unique exact finals key/title binding to the provider-confirmed native key. Inactive/unknown tournaments skip odds discovery; accepted results still poll. ESPN `uefa.euro`/`fifa.world` summaries verified live: Euro final703945 is2–1; World Cup final760517 ended1–0AET but is0–0after90minutes. Exact IDs/timelines are required. Provider current coverage remains unverified because no key was retrieved; a public catalogue read returned401.
+
+Final verification: `npm run check` passes syntax and197code/HTTP cases; `npm run test:browser` passes55Chrome workflows with zero runtime errors. Inspected loading/ready mobile screenshots; no overflow. Evidence `/tmp/betclica-demand-international-final-check.log`, `/tmp/betclica-demand-international-final-browser.log`, ignored `shots/browser-results.json`, `shots/quotes-refresh-{loading,ready}-mobile.png`; historical public payloads `/tmp/betclica-{uefa.euro,fifa.world}-summary.json`. Publication was requested; exact commit, deployment, graph and production verification are tracked in the Obsidian project note. Only the competition variable is changed for activation; existing credentials, bookmaker, budget, user data and scheduler are preserved.
+
+Production activation uses `PROPLINE_SPORTS=europe` with the current key/bookmaker and900budget. Next: Verify actual added-league and active-tournament quote→virtual ticket→final/cancelled results/usage. Current scorer acceptance still awaits a post18:36:50deployment feed snapshot; the user's18:30:55snapshot predates that repair. Player shots/assists/cards/NBA props, domestic cups and native-tennis authorization remain separate pending work.
+
+## Published checkpoint: pre-match scorer identities, 2026-11-16
 
 The user supplied Bovada diagnostics: source player quotes exist, but player/match identities are unconfirmed (87/900 requests; result1,617/goals1,368/players0/stats0). Their example is FC Porto–Sporting CP on 2026-11-29. ESPN's public scoreboard was read live and confirms `401885387`, 20:30 UTC, clubs437/2250; `/tmp/betclica-porto-sporting-scoreboard.json` passed the parser. This does not prove the bookmaker's raw scorer rows for that game.
 
