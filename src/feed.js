@@ -16,11 +16,13 @@ export function normalizeFeed(raw){
     for(const key of ['home','away','league'])assert(typeof e[key]==='string'&&e[key].length>0&&e[key].length<=100,'Equipa ou competição inválida.');
     assert(Number.isSafeInteger(e.start)&&Number.isSafeInteger(e.updated)&&e.updated<=Date.now()+60000,'Data de jogo inválida.');
     assert(e.outcomes&&Object.keys(e.outcomes).length<=100&&['home','away'].every(k=>Object.hasOwn(e.outcomes,k)),'Mercado vencedor em falta.');
-    const outcomes={},marketInfo={};for(const [key,value] of Object.entries(e.outcomes)){
+    assert(e.quoteUpdated===undefined||e.quoteUpdated&&typeof e.quoteUpdated==='object'&&!Array.isArray(e.quoteUpdated)&&Object.keys(e.quoteUpdated).length<=100&&Object.keys(e.quoteUpdated).every(key=>Object.hasOwn(e.outcomes,key)),'Datas de cotações inválidas.');
+    const outcomes={},marketInfo={},quoteUpdated={};for(const [key,value] of Object.entries(e.outcomes)){
       assert(/^[a-zA-Z0-9:_.-]{1,80}$/.test(key)&&typeof value==='number'&&Number.isFinite(value)&&value>1&&value<=1000,'Odd inválida.');outcomes[key]=value;
+      const timestamp=e.quoteUpdated?.[key]??e.updated;assert(Number.isSafeInteger(timestamp)&&timestamp>=0&&timestamp<=Date.now()+60000,'Data de cotação inválida.');quoteUpdated[key]=timestamp;
       if(!['home','away','draw'].includes(key))marketInfo[key]=normalizeMarket(e.marketInfo?.[key],e.sport);
     }
-    return {id:e.id,sport:e.sport,league:competitionName(e.league),home:e.home,away:e.away,start:e.start,updated:e.updated,outcomes,marketInfo,providerSport:Object.hasOwn(COMPETITION_NAMES,e.providerSport)?e.providerSport:undefined,homeCode:e.home.slice(0,3).toUpperCase(),awayCode:e.away.slice(0,3).toUpperCase(),homeColor:'blue',awayColor:'coral',result:null,demo:false};
+    return {id:e.id,sport:e.sport,league:competitionName(e.league),home:e.home,away:e.away,start:e.start,updated:e.updated,outcomes,marketInfo,quoteUpdated,providerSport:Object.hasOwn(COMPETITION_NAMES,e.providerSport)?e.providerSport:undefined,homeCode:e.home.slice(0,3).toUpperCase(),awayCode:e.away.slice(0,3).toUpperCase(),homeColor:'blue',awayColor:'coral',result:null,demo:false};
   });
   const results=raw.results.map(r=>{assert(typeof r.event==='string'&&/^[A-Za-z0-9:_.-]{1,150}$/.test(r.event),'Resultado sem jogo.');return {event:r.event,winner:r.winner,...r.home!==undefined?{home:r.home,away:r.away}:{},...r.players!==undefined?{players:r.players}:{},...r.stats!==undefined?{stats:r.stats}:{}};});
   return {events,results,coverage:raw.coverage};
@@ -42,8 +44,8 @@ export function normalizeOdds(rows,scores){
   return normalizeFeed({coverage:[...new Set(events.map(e=>e.sport))],events,results});
 }
 export function mergeFeed(s,batch){
-  for(const id of batch.invalidated||[]){const e=s.events.find(e=>e.id===id&&!e.demo);if(e){e.updated=0;if(e.provider==='kalshi')e.preflightAt=0;}}
-  for(const e of batch.events){const old=s.events.find(x=>x.id===e.id);assert(!old?.demo,'O fornecedor tentou substituir um jogo de demonstração.');if(old?.provider==='kalshi'&&!sameTennisContract(old,e)){old.updated=0;old.preflightAt=0;continue;}if(old){const {result,scores}=old;Object.assign(old,e,{result,scores,...e.provider==='kalshi'?{preflightAt:e.preflightAt||0}:{}});}else s.events.push(e);}
+  for(const id of batch.invalidated||[]){const e=s.events.find(e=>e.id===id&&!e.demo);if(e){e.updated=0;e.quoteUpdated={};if(e.provider==='kalshi')e.preflightAt=0;}}
+  for(const e of batch.events){const old=s.events.find(x=>x.id===e.id);assert(!old?.demo,'O fornecedor tentou substituir um jogo de demonstração.');if(old?.provider==='kalshi'&&!sameTennisContract(old,e)){old.updated=0;old.quoteUpdated={};old.preflightAt=0;continue;}if(old){const {result,scores}=old;Object.assign(old,e,{result,scores,...e.provider==='kalshi'?{preflightAt:e.preflightAt||0}:{}});}else s.events.push(e);}
   for(const r of batch.results){
    const e=s.events.find(e=>e.id===r.event&&!e.demo);if(!e)continue;const result=normalizeResult(r,e);
    const scoreRequired=Object.keys(e.marketInfo||{}).length>0||s.bets.some(b=>b.status==='pending'&&b.legs.some(l=>l.event===e.id&&l.market));assert(result.winner==='void'||result.home!==undefined||!scoreRequired,'O fornecedor não enviou o marcador necessário.');

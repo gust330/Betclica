@@ -1,4 +1,5 @@
 export const footballStatLabels={corners:'Cantos',shots:'Remates',shots_on_target:'Remates enquadrados'};
+export const quoteUpdatedAt=(event,key='home')=>event.quoteUpdated?.[key]??event.updated;
 export function selectionLabel(event,key){
  const m=event.marketInfo?.[key];
  if(m?.kind==='stat_total')return `${footballStatLabels[m.stat]}${m.side==='total'?'':` · ${m.side==='home'?event.home:event.away}`} · ${m.direction==='over'?'Mais':'Menos'} de ${m.point}`;
@@ -20,7 +21,7 @@ export const bookmakerLabel=key=>({betclic_pt:'Betclic PT',betclic:'Betclic',bov
 export function filterMarketQuotes(event,extended){
  if(extended)return event;
  const allowed=key=>['home','away','draw'].includes(key)||['total','spread'].includes(event.marketInfo?.[key]?.kind);
- return {...event,outcomes:Object.fromEntries(Object.entries(event.outcomes).filter(([key])=>allowed(key))),marketInfo:Object.fromEntries(Object.entries(event.marketInfo||{}).filter(([key])=>allowed(key)))};
+ return {...event,outcomes:Object.fromEntries(Object.entries(event.outcomes).filter(([key])=>allowed(key))),marketInfo:Object.fromEntries(Object.entries(event.marketInfo||{}).filter(([key])=>allowed(key))),quoteUpdated:Object.fromEntries(Object.entries(event.quoteUpdated||{}).filter(([key])=>allowed(key)))};
 }
 export function normalizeResult(input,event){
   const r=typeof input==='string'?{winner:input}:{...input};

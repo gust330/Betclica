@@ -6,6 +6,7 @@ import {upgradeState,createGroup} from '../src/leagues.js';
 import {mergeFeed,normalizeFeed,fetchBatch} from '../src/feed.js';
 import {footballPlayers,footballStats,footballDetails} from '../src/regulation.js';
 import {normalizePropLine,fetchPropLine} from '../src/propline.js';
+import {marketContent} from '../public/market-board.js';
 const playerId='espn:100',playerMarket={kind:'player',playerId,playerName:'Fixture Player',stat:'goals',point:.5,direction:'over'};
 const evaluate=(market,result)=>legOutcome({market,outcome:'home'},{winner:'home',home:2,away:1,...result});
 export function footballSummary(){
@@ -165,4 +166,44 @@ test('live quote activation requests broad markets, preserves book/source IDs an
  const enabled=await fetchBatch(config,{});assert.equal(enabled.events[0].providerBook,'betclic_pt');assert.equal(enabled.events[0].providerEspnEventId,'900');assert(Object.values(enabled.events[0].marketInfo).some(m=>m.kind==='player'));assert(calls.some(url=>url.includes('anytime_goal_scorer')));
  calls.length=0;const disabled=await fetchBatch({...config,extendedMarkets:false},{});assert(!Object.values(disabled.events[0].marketInfo).some(m=>m.kind==='player'));assert(!calls.some(url=>url.includes('anytime_goal_scorer')));
  row.bookmakers[0].markets[1].outcomes[0].last_seen_at=new Date(Date.now()-60000).toISOString();assert(!Object.values(normalizePropLine([row],[],'soccer_epl').events[0].marketInfo).some(m=>m.kind==='player'));
+});
+test('real-schema odds join the free ID crosswalk before exposing scorer/stat contracts',async t=>{
+ const stamp=new Date().toISOString(),row={id:'x',home_team_id:identity.home_team_id,away_team_id:identity.away_team_id,home_team:'Home',away_team:'Away',commence_time:new Date(Date.now()+3600000).toISOString(),bookmakers:[{key:'bovada',markets:[{key:'h2h',last_update:stamp,outcomes:[{name:'Home',price:100},{name:'Away',price:200},{name:'Draw',price:250}]},{key:'anytime_goal_scorer',last_update:stamp,outcomes:[{name:'Fixture Player',price:130,player_id:playerId}]},{key:'total_corners',last_update:stamp,outcomes:[{name:'Over',point:9.5,price:100}]}]}]},usage={},calls=[];
+ t.mock.method(globalThis,'fetch',async url=>{calls.push(String(url));if(String(url).endsWith('/ids')){assert(usage.propline.used>0);return new Response(JSON.stringify([{id:'x',...identity}]));}return new Response(JSON.stringify(String(url).includes('/scores')?[]:[row]));});
+ const config={provider:'propline',proplineKey:'test-only',proplineBook:'bovada',proplineLeagues:['soccer_epl'],extendedMarkets:true};
+ const batch=await fetchBatch(config,usage);assert.equal(batch.events[0].providerEspnEventId,'900');assert(Object.values(batch.events[0].marketInfo).some(m=>m.kind==='player'));assert(Object.values(batch.events[0].marketInfo).some(m=>m.kind==='stat_total'));
+ const {s,group}=liveState();s.events=[];mergeFeed(s,batch);const event=s.events[0],bet=execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'player:espn:100:goals:over:0.5',odds:2.3}]});
+ await fetchBatch({...config,knownEvents:[event]},usage);assert.equal(calls.filter(url=>url.endsWith('/ids')).length,1,'Cache the league ID map instead of spending a request every refresh');
+ event.start=Date.now()-3600000;usage.propline.scoreAt={};
+ t.mock.method(globalThis,'fetch',async url=>{calls.push(String(url));return new Response(JSON.stringify(String(url).includes('site.api.espn.com')?footballSummary():String(url).includes('/scores')?[{id:'x',...identity,status:'final',home_score:1,away_score:0}]:[]));});
+ mergeFeed(s,await fetchBatch({...config,knownEvents:[event]},usage,[event]));assert.equal(bet.status,'won');assert.equal(bet.payout,2300);
+ assert(!calls.some(url=>/\/results|\/sgp/.test(url)));
+});
+test('missing, conflicting or exhausted crosswalk data preserves ordinary quotes and withholds unsafe props',async t=>{
+ const stamp=new Date().toISOString(),row={id:'x',home_team_id:identity.home_team_id,away_team_id:identity.away_team_id,home_team:'Home',away_team:'Away',commence_time:new Date(Date.now()+3600000).toISOString(),bookmakers:[{key:'bovada',markets:[{key:'h2h',last_update:stamp,outcomes:[{name:'Home',price:100},{name:'Away',price:200},{name:'Draw',price:250}]},{key:'anytime_goal_scorer',last_update:stamp,outcomes:[{name:'Fixture Player',price:130,player_id:playerId}]}]}]},config={provider:'propline',proplineKey:'test-only',proplineBook:'bovada',proplineLeagues:['soccer_epl'],extendedMarkets:true};
+ for(const ids of [[],[{id:'x',...identity,home_team_id:identity.away_team_id,away_team_id:identity.home_team_id}],[{id:'x',...identity},{id:'y',...identity,merged_from_event_ids:['x'],espn_event_id:'901'}]]){
+  t.mock.method(globalThis,'fetch',async url=>new Response(JSON.stringify(String(url).includes('/scores')?[]:String(url).endsWith('/ids')?ids:[row])));
+  const batch=await fetchBatch(config,{});assert(batch.events[0].outcomes.home);assert(!Object.values(batch.events[0].marketInfo).some(m=>m.kind==='player'));
+ }
+ let idCalls=0;t.mock.method(globalThis,'fetch',async url=>{if(String(url).endsWith('/ids')){idCalls++;return new Response('{}',{status:503});}return new Response(JSON.stringify(String(url).includes('/scores')?[]:[row]));});
+ const failure=await fetchBatch(config,{});assert(failure.events[0].outcomes.home);assert(failure.error);assert.equal(idCalls,1);
+ const usage={propline:{day:new Date().toISOString().slice(0,10),used:0,oddsUsed:0,verified:['soccer_epl'],scoreAt:{}}};
+ await fetchBatch({...config,proplineBudget:2},usage);assert.equal(idCalls,1,'ID discovery must not consume the result reserve');
+});
+test('missing ESPN metadata on subsequent odds does not withdraw a known ordinary market',()=>{
+ const stamp=new Date().toISOString(),row={id:'x',home_team:'Home',away_team:'Away',home_team_id:identity.home_team_id,away_team_id:identity.away_team_id,commence_time:new Date(Date.now()+3600000).toISOString(),bookmakers:[{key:'betclic_pt',markets:[{key:'h2h',last_update:stamp,outcomes:[{name:'Home',price:100},{name:'Away',price:200},{name:'Draw',price:250}]}]}]};
+ const {e}=liveState();const event=normalizePropLine([row],[],'soccer_epl',[e]).events[0];assert(event);assert.equal(event.providerEspnEventId,'900');assert(event.outcomes.home);
+ assert.equal(normalizePropLine([{...row,espn_event_id:'901'}],[],'soccer_epl',[e]).events.length,0,'An actual ID contradiction still closes the quote');
+});
+test('each quote keeps its own freshness and withdrawal closes every selection',()=>{
+ const now=Date.now(),stamp=new Date(now).toISOString(),old=new Date(now-3600000).toISOString(),row={id:'x',...identity,home_team:'Home',away_team:'Away',commence_time:new Date(now+3600000).toISOString(),bookmakers:[{key:'betclic_pt',markets:[{key:'h2h',last_update:stamp,outcomes:[{name:'Home',price:100},{name:'Away',price:200},{name:'Draw',price:250}]},{key:'both_teams_to_score',last_update:old,outcomes:[{name:'Yes',price:100}]}]}]};
+ const {s,group}=liveState();s.events=[];mergeFeed(s,normalizeFeed(normalizePropLine([row],[],'soccer_epl')));const event=s.events[0];
+ assert.equal(event.updated,Date.parse(old),'Keep the conservative legacy timestamp for older handlers');
+ execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'home',odds:2}]});
+ assert.throws(()=>execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'btts:yes',odds:2}]}),/desatualizadas/);
+ const winner=marketContent(event,[],'result'),goals=marketContent(event,[],'goals');assert(!winner.includes('disabled'));assert(goals.includes('disabled'));
+ mergeFeed(s,{events:[],results:[],coverage:['football'],invalidated:[event.id]});assert.throws(()=>execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'home',odds:2}]}),/desatualizadas/);
+ const invalid=normalizePropLine([row],[],'soccer_epl').events[0];invalid.quoteUpdated.home=Date.now()+120000;assert.throws(()=>normalizeFeed({events:[invalid],results:[],coverage:['football']}),/cotação/);
+ row.bookmakers[0].markets[0].last_update=old;row.bookmakers[0].markets[1].last_update=stamp;mergeFeed(s,normalizeFeed(normalizePropLine([row],[],'soccer_epl')));
+ execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'btts:yes',odds:2}]});assert.throws(()=>execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'home',odds:2}]}),/desatualizadas/);
 });

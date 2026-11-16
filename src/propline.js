@@ -52,25 +52,27 @@ export function normalizePropLine(rows,scores,league,known=[],book='betclic_pt',
   const markets=row.bookmakers?.find(b=>b.key===book)?.markets?.filter(m=>m.period==null&&m.suspended_at==null&&['h2h','spreads','totals',...sport==='football'?FOOTBALL_MARKETS:[]].includes(m.key)&&(!m.team||sport==='football'&&(m.key==='totals'||m.key.startsWith('team_'))))||[];
   if(!markets.some(m=>m.key==='h2h'))continue;
   for(const old of targets(row)){
-   const flip=orientation(row,old);if(flip===null||old?.providerEspnEventId&&String(row.espn_event_id)!==old.providerEspnEventId)continue;const outcomes={},marketInfo={},timestamps=[];
+   const flip=orientation(row,old);if(flip===null||old?.providerEspnEventId&&row.espn_event_id!=null&&String(row.espn_event_id)!==old.providerEspnEventId)continue;const outcomes={},marketInfo={},quoteUpdated={},timestamps=[];
    for(const market of markets){
-    timestamps.push(Date.parse(market.last_update));
+    const timestamp=Date.parse(market.last_update);if(!Number.isSafeInteger(timestamp)||timestamp>Date.now()+60000)continue;timestamps.push(timestamp);
     for(const [index,o] of (market.outcomes||[]).entries()){
      if(o.last_seen_at&&(!Number.isFinite(Date.parse(o.last_seen_at))||Date.parse(o.last_seen_at)<Date.parse(market.last_update)))continue;
-     if(sport==='football'&&(market.team||FOOTBALL_MARKETS.includes(market.key))){const info=footballSelection(market,o,row,flip);if(info&&Object.keys(outcomes).length<100){const key=marketKey(info);outcomes[key]=decimal(o.price);marketInfo[key]=info;}continue;}
+     if(sport==='football'&&(market.team||FOOTBALL_MARKETS.includes(market.key))){const info=footballSelection(market,o,row,flip);if(info&&Object.keys(outcomes).length<100){const key=marketKey(info);outcomes[key]=decimal(o.price);marketInfo[key]=info;quoteUpdated[key]=timestamp;}continue;}
      const rawSide=['home','away','draw'].includes(o.side)?o.side:market.outcomes.length>=2?(index===0?'home':index===1?'away':'draw'):null;
      const teamSide=flip&&['home','away'].includes(rawSide)?rawSide==='home'?'away':'home':rawSide;
-     if(market.key==='h2h'){if(index>2||!teamSide)continue;const side=teamSide;if(side==='draw'&&sport!=='football')continue;outcomes[side]=decimal(o.price);}
+     if(market.key==='h2h'){if(index>2||!teamSide)continue;const side=teamSide;if(side==='draw'&&sport!=='football')continue;outcomes[side]=decimal(o.price);quoteUpdated[side]=timestamp;}
      else if(Number.isFinite(o.point)&&Number.isInteger(o.point*2)&&Math.abs(o.point)<=10000){
       const side=market.key==='totals'?o.name==='Over'?'over':o.name==='Under'?'under':null:teamSide;if(!side||side==='draw'||index>1)continue;
-      const kind=market.key==='totals'?'total':'spread',key=`${kind}:${side}:${o.point}`;outcomes[key]=decimal(o.price);marketInfo[key]={kind,side,point:o.point};
+      const kind=market.key==='totals'?'total':'spread',key=`${kind}:${side}:${o.point}`;outcomes[key]=decimal(o.price);marketInfo[key]={kind,side,point:o.point};quoteUpdated[key]=timestamp;
      }
     }
    }
    if(!outcomes.home||!outcomes.away||sport==='football'&&!outcomes.draw)continue;
    const updated=Math.min(...timestamps);if(!Number.isSafeInteger(updated)||updated>Date.now()+60000)continue;
    check(Object.keys(outcomes).length<=100,'Demasiados mercados PropLine.');
-   events.push({id:old?.id||namespace(league,row.id),sport,league:competitionName(league),home:old?.home||row.home_team,away:old?.away||row.away_team,start:Date.parse(row.commence_time),updated,outcomes,marketInfo,provider:'propline',providerBook:book,providerSport:league,providerEventId:String(row.id),providerEspnEventId:old?.providerEspnEventId||(/^\d+$/.test(String(row.espn_event_id))?String(row.espn_event_id):undefined),providerHomeId:old?.providerHomeId||(flip?row.away_team_id:row.home_team_id),providerAwayId:old?.providerAwayId||(flip?row.home_team_id:row.away_team_id),providerHomeKey:old?.providerHomeKey||(flip?row.away_team_key:row.home_team_key),providerAwayKey:old?.providerAwayKey||(flip?row.home_team_key:row.away_team_key)});
+   events.push({id:old?.id||namespace(league,row.id),sport,league:competitionName(league),home:old?.home||row.home_team,away:old?.away||row.away_team,start:Date.parse(row.commence_time),updated,outcomes,marketInfo,quoteUpdated,
+    provider:'propline',providerBook:book,providerSport:league,providerEventId:String(row.id),providerEspnEventId:old?.providerEspnEventId||(/^\d+$/.test(String(row.espn_event_id))?String(row.espn_event_id):undefined),
+    providerHomeId:old?.providerHomeId||(flip?row.away_team_id:row.home_team_id),providerAwayId:old?.providerAwayId||(flip?row.home_team_id:row.away_team_id),providerHomeKey:old?.providerHomeKey||(flip?row.away_team_key:row.home_team_key),providerAwayKey:old?.providerAwayKey||(flip?row.home_team_key:row.away_team_key)});
   }
  }
  known=[...events,...known.filter(e=>!events.some(updated=>updated.id===e.id))];
@@ -97,7 +99,7 @@ export async function fetchPropLine(config,usage){
  check(config.proplineKey&&leagues.length>0&&leagues.length<=12&&[...leagues,...pending.map(e=>e.providerSport)].every(l=>LEAGUES.includes(l)),'Configuração ou competição PropLine não suportada.');
  check(Number.isSafeInteger(budget)&&budget>=2&&budget<=1000,'Orçamento PropLine inválido (2–1000).');
  const day=new Date().toISOString().slice(0,10);if(usage.propline?.day!==day)usage.propline={day,used:0,oddsUsed:0,cursor:0};const u=usage.propline;
- u.scoreAt??={};u.verified??=[];
+ u.scoreAt??={};u.verified??=[];u.idMaps??={};
  const batch={events:[],results:[],coverage:[],invalidated:[],oddsPaused:false};
  const save=async()=>config.reserve?.(usage);
  const available=()=>!(u.retryAt>Date.now())&&u.used<Math.min(budget,u.limit??budget)&&!(config.deadline&&Date.now()+20000>config.deadline);
@@ -113,6 +115,30 @@ export async function fetchPropLine(config,usage){
  }
  function failed(){batch.error='PropLine parcialmente indisponível; resultados recebidos preservados.';batch.oddsPaused=true;}
  const known=[...(config.knownEvents||[]),...pending.filter(e=>!(config.knownEvents||[]).some(old=>old.id===e.id))],scoresByLeague=new Map();
+ async function readIds(league,discovery=false){
+  const cached=u.idMaps[league];if(cached&&Date.now()-cached.at<(discovery?3600000:60000))return cached.rows;
+  if(!available()||discovery&&u.oddsUsed>=Math.floor(budget*.6))return cached?.rows||[];
+  const entry={at:Date.now(),rows:cached?.rows||[]};u.idMaps[league]=entry;await save();
+  try{
+   const ids=await request(league+'/ids',discovery);check(Array.isArray(ids)&&ids.length<=2000,'Identidades PropLine inválidas.');
+   entry.rows=ids.map(row=>{
+    const id=String(row.id),merged=(row.merged_from_event_ids||[]);check(/^[A-Za-z0-9_.-]{1,100}$/.test(id)&&Array.isArray(merged)&&merged.every(value=>/^[A-Za-z0-9_.-]{1,100}$/.test(String(value))),'Identidades PropLine inválidas.');
+    return {id,merged_from_event_ids:merged.map(String),espn_event_id:/^\d+$/.test(String(row.espn_event_id))?String(row.espn_event_id):null,home_team_id:typeof row.home_team_id==='string'?row.home_team_id:null,away_team_id:typeof row.away_team_id==='string'?row.away_team_id:null};
+   });await save();return entry.rows;
+  }catch{batch.error='Identidades dos mercados por confirmar; cotações principais preservadas.';return entry.rows;}
+ }
+ async function withEspnIds(rows,league){
+  check(Array.isArray(rows)&&rows.length<=2000,'Resposta PropLine inválida.');
+  const accepted=known.filter(e=>e.providerSport===league&&e.providerEspnEventId).map(e=>({id:e.providerEventId,espn_event_id:e.providerEspnEventId,home_team_id:e.providerHomeId,away_team_id:e.providerAwayId}));
+  const find=(row,ids)=>{
+   const matches=ids.filter(id=>[String(id.id),...(id.merged_from_event_ids||[])].includes(String(row.id))&&id.home_team_id===row.home_team_id&&id.away_team_id===row.away_team_id&&resultIdentity(id));
+   const values=[...new Set(matches.map(id=>String(id.espn_event_id)))];return values.length===1?values[0]:null;
+  };
+  const needs=row=>!row.espn_event_id&&row.bookmakers?.find(b=>b.key===(config.proplineBook||'betclic_pt'))?.markets?.some(m=>Object.hasOwn(STAT_MARKETS,m.key)||['anytime_goal_scorer','2plus_goals'].includes(m.key));
+  let ids=[...accepted,...(u.idMaps[league]?.rows||[])];
+  if(rows.some(row=>needs(row)&&!find(row,ids)))ids=[...accepted,...await readIds(league,true)];
+  return rows.map(row=>{if(!needs(row))return row;const espn=find(row,ids);return espn?{...row,espn_event_id:espn}:row;});
+ }
  async function readScores(league){
   if(!available())return;
   u.scoreAt[league]=Date.now();await save();
@@ -136,7 +162,7 @@ export async function fetchPropLine(config,usage){
  async function appendResults(league,scores){
   const unresolved=checked.filter(e=>e.providerSport===league&&!scores.some(r=>String(r.id)===e.providerEventId||(r.merged_from_event_ids||[]).includes(e.providerEventId)));
   if(unresolved.length&&available())try{
-   const ids=await request(league+'/ids');check(Array.isArray(ids)&&ids.length<=2000,'Identidades PropLine inválidas.');
+   const ids=await readIds(league);
    for(const score of scores){const identity=ids.find(r=>String(r.id)===String(score.id));if(identity&&Array.isArray(identity.merged_from_event_ids)){const merged=[...new Set([...(score.merged_from_event_ids||[]),...identity.merged_from_event_ids])];normalizePropLine([],[{...score,merged_from_event_ids:merged}],league,known,config.proplineBook);score.merged_from_event_ids=merged;}}
   }catch{failed();}
   const regulationScores={};
@@ -156,7 +182,8 @@ export async function fetchPropLine(config,usage){
   if(!u.verified.includes(league)){batch.oddsPaused=true;continue;}
   try{
    const requested=['h2h','spreads','totals',...config.extendedMarkets&&league.startsWith('soccer_')?FOOTBALL_MARKETS:[]].join(',');
-   const rows=await request(league+'/odds?markets='+requested+'&bookmakers='+encodeURIComponent(config.proplineBook||'betclic_pt')+'&includeBookIds=true',true);
+   let rows=await request(league+'/odds?markets='+requested+'&bookmakers='+encodeURIComponent(config.proplineBook||'betclic_pt')+'&includeBookIds=true',true);
+   if(config.extendedMarkets&&league.startsWith('soccer_'))rows=await withEspnIds(rows,league);
    const b=normalizePropLine(rows,[],league,known,config.proplineBook);batch.events.push(...b.events);batch.coverage.push(...b.coverage);successful++;
    batch.invalidated.push(...known.filter(e=>e.providerSport===league&&!b.events.some(row=>row.id===e.id)).map(e=>e.id));
   }catch{failed();}
