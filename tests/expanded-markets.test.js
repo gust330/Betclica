@@ -195,8 +195,8 @@ test('connection coverage distinguishes absent quotes, missing identities and st
  const row={league:'soccer_epl',fixtures:1,available:{result:3,goals:2,players:0,stats:0},offeredPlayers:0,missingPlayerIds:0,missingMatchIds:0,stalePlayers:0},data={group:{demo:false,host:'u1'},user:'u1',config:{feed:true,tennis:false},events:[],feed:{marketCoverage:{book:'bovada',extended:true,at:Date.now(),budget:900,leagues:[row]},usage:{propline:{day:'2026-11-16',used:42}}}};
  let html;const context={data,modal(title,value){html=value;}};
  await accountAction('connections',null,context);assert(html.includes('Mercados · Bovada'));assert(html.includes('Resultado: 3'));assert(html.includes('não enviou cotações de jogadores'));assert(html.includes('42 / 900'));
- row.offeredPlayers=2;row.missingPlayerIds=2;await accountAction('connections',null,context);assert(html.includes('falta confirmar a identidade'));
- row.missingPlayerIds=0;row.stalePlayers=2;await accountAction('connections',null,context);assert(html.includes('recebidas estão desatualizadas'));
+ row.offeredPlayers=2;row.missingPlayerIds=2;row.missingMatchIds=1;await accountAction('connections',null,context);assert(html.includes('falta confirmar a identidade'));assert(html.includes('jogador em 2 cotações; encontro em 1'));
+ row.missingPlayerIds=0;row.missingMatchIds=0;row.stalePlayers=2;await accountAction('connections',null,context);assert(html.includes('recebidas estão desatualizadas'));
  data.feed.marketCoverage.extended=false;await accountAction('connections',null,context);assert(html.includes('adicionais estavam desativados'));
  data.feed.marketCoverage.book='<img src=x>';await accountAction('connections',null,context);assert(html.includes('&lt;img src=x&gt;'));assert(!html.includes('<img src=x>'));
 });

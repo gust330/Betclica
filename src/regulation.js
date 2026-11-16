@@ -75,15 +75,55 @@ export async function readRegulationScore(row,league,usage,config){
  if(!CUP_SOURCES[league])return null;return readSummary(row,league,usage,config,regulationScore);
 }
 export async function readFootballDetails(row,league,usage,config){return readSummary(row,league,usage,config,footballDetails);}
+export function footballFixtures(data,league){
+ if(!FOOTBALL_SOURCES[league]||!Array.isArray(data?.leagues)||!data.leagues.some(l=>l?.slug===FOOTBALL_SOURCES[league])||!Array.isArray(data.events)||data.events.length>=100)return null;
+ const fixtures=[],seen=new Set();
+ for(const event of data.events){
+  const id=String(event?.id||''),matches=Array.isArray(event?.competitions)?event.competitions.filter(c=>String(c?.id)===id):[];if(!/^\d{1,12}$/.test(id)||matches.length!==1)continue;
+  if(seen.has(id))return null;seen.add(id);const match=matches[0],type=(match.status||event.status)?.type;
+  if(type?.name!=='STATUS_SCHEDULED'||type.state!=='pre'||type.completed!==false)continue;
+  const teams=Array.isArray(match.competitors)?match.competitors:[],home=teams.filter(t=>t?.homeAway==='home'),away=teams.filter(t=>t?.homeAway==='away'),start=Date.parse(event.date);
+  if(teams.length!==2||home.length!==1||away.length!==1||!Number.isSafeInteger(start))continue;
+  if(match.date!=null&&Date.parse(match.date)!==start)continue;
+  if(![home[0],away[0]].every(t=>/^\d{1,12}$/.test(String(t.id))&&String(t.team?.id)===String(t.id))||String(home[0].id)===String(away[0].id))continue;
+  fixtures.push({id,start,home:`espn.soccer:${home[0].id}`,away:`espn.soccer:${away[0].id}`});
+ }
+ return fixtures;
+}
+function regulationUsage(usage){
+ const day=new Date().toISOString().slice(0,10);if(usage.regulation?.day!==day)usage.regulation={day,used:0};return usage.regulation;
+}
+export async function readFootballEventIds(rows,league,usage,config){
+ const result=new Map();if(!FOOTBALL_SOURCES[league])return result;
+ const quota=regulationUsage(usage);quota.fixtures??={};const now=Date.now();
+ const candidates=rows.filter(row=>!row.espn_event_id&&[row.home_team_id,row.away_team_id].every(id=>/^espn\.soccer:\d+$/.test(id||''))&&Date.parse(row.commence_time)>now&&Date.parse(row.commence_time)<=now+14*86400000);
+ const day=row=>new Date(Date.parse(row.commence_time)).toISOString().slice(0,10).replaceAll('-',''),dates=[...new Set(candidates.sort((a,b)=>Date.parse(a.commence_time)-Date.parse(b.commence_time)).map(day))];let reads=0;
+ for(const date of dates){
+  const key=league+':'+date;let cached=quota.fixtures[key];
+  if(!cached||!Array.isArray(cached.events)||!Number.isSafeInteger(cached.at)||cached.at>now||now-cached.at>=(cached.events.length?6:1)*3600000){
+   if(reads>=2||quota.used>=60)continue;reads++;
+   const data=await readFootballData(league,usage,config,'scoreboard?dates='+date+'&limit=100',true),events=footballFixtures(data,league);
+   if(!events)continue;cached={at:Date.now(),events};quota.fixtures[key]=cached;await config.reserve?.(usage);
+  }
+  for(const row of candidates.filter(r=>day(r)===date)){
+   const matches=cached.events.filter(e=>e.home===row.home_team_id&&e.away===row.away_team_id&&Math.abs(e.start-Date.parse(row.commence_time))<=60000);
+   if(matches.length===1)result.set(String(row.id),matches[0].id);
+  }
+ }
+ return result;
+}
 async function readSummary(row,league,usage,config,parse){
  if(!FOOTBALL_SOURCES[league]||!/^\d+$/.test(row.espn_event_id||''))return null;
- const day=new Date().toISOString().slice(0,10);if(usage.regulation?.day!==day)usage.regulation={day,used:0};const quota=usage.regulation;
- if(quota.used>=100||quota.retryAt>Date.now())return null;
+ const data=await readFootballData(league,usage,config,'summary?event='+row.espn_event_id);try{return data?parse(data,row):null;}catch{return null;}
+}
+async function readFootballData(league,usage,config,path,discovery=false){
+ const quota=regulationUsage(usage);
+ if(quota.used>=(discovery?60:100)||quota.retryAt>Date.now()||config.deadline&&Date.now()+10000>config.deadline)return null;
  quota.used++;await config.reserve?.(usage);
  try{
   // Public ESPN endpoint, without a published compatibility guarantee; validate event/team IDs and fail closed.
-  const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${FOOTBALL_SOURCES[league]}/summary?event=${row.espn_event_id}`,{signal:AbortSignal.timeout(10000)});
+  const r=await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${FOOTBALL_SOURCES[league]}/${path}`,{signal:AbortSignal.timeout(10000)});
   if(!r.ok){if(r.status===429){const seconds=Number(r.headers.get('Retry-After'));quota.retryAt=Date.now()+(Number.isFinite(seconds)&&seconds>0?seconds:900)*1000;await config.reserve?.(usage);}return null;}
-  const text=await r.text();if(Buffer.byteLength(text)>3000000)return null;return parse(JSON.parse(text),row);
+  const text=await r.text();if(Buffer.byteLength(text)>3000000)return null;return JSON.parse(text);
  }catch{return null;}
 }
