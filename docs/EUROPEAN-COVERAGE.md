@@ -43,6 +43,8 @@ Opening a stale PropLine match sheet automatically requests its competition; a m
 
 The refresh fetches only the selected league's odds, while due accepted-result obligations still run first. A focused request does not postpone the global result-refresh clock or poll unrelated native-tennis sources. The same league has a persisted12-minute cooldown shared by all members, including failed attempts and across UTC quota reset. Concurrent requests share the existing lease; duplicate browser requests are coalesced. A source withdrawal closes affected quotes without invalidating other leagues.
 
+Background refresh prioritises already-listed competitions with overdue primary prices. It reads and validates the batch's main odds before optional player/match identity lookups, so a slow enrichment request cannot consume the deadline before Liga Portugal, Champions League or NBA is reached. Optional failures retain validated main prices. Stale match cards expose **Atualizar cotações** directly; that action opens the existing refresh sheet and disappears when primary prices become fresh. The price lifetime, daily budget and result reserve are unchanged.
+
 Loading, failure, cooldown/retry time and budget feedback remain visible in the match sheet. Keyboard category/focus, open rules and scroll position survive a refresh. Late responses cannot reopen dismissed sheets or overwrite a changed group/session/season. A response also avoids overwriting client data changed by another operation while it was pending. Source prices/timestamps remain authoritative; old15-minute quotes stay disabled.
 
 ## Request budget and priority

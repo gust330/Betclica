@@ -1,5 +1,13 @@
 # Betclica — continuation handoff
 
+## Current corrective release: primary refresh priority, 2026-11-16
+
+Afterde86e34 activation, user reports new leagues updated but Liga Portugal/Champions League/NBA stale and disabled. Reproduced a concrete scheduler defect: optional identity reads during each league can spend the40-second deadline before later original leagues are fetched. The new regression starts rotation on a new league with12-second identity reads; it failed on production base and now passes.
+
+Background orders already-listed overdue primary markets first while retaining actual league positions for rotation. All eligible primary odds are fetched/validated before optional enrichment; auxiliary failures retain the validated primary batch. Match cards with stale PropLine winner prices expose **Atualizar cotações**, opening the existing accessible refresh sheet. Source-price expiry, shared cooldowns, foreground/result reserve, profile/bookmaker/settings and settlement remain unchanged.
+
+Proof:198code/HTTP cases and56Chrome workflows pass with zero browser errors; the browser activates the stale-card action and confirms it disappears after primary prices become fresh. Prior demand-refresh mobile sheet screenshots were inspected; physical-device verification remains pending. Evidence `/tmp/betclica-primary-refresh-red.log`, `/tmp/betclica-primary-refresh-green.log`, `/tmp/betclica-primary-refresh-check.log`, `/tmp/betclica-primary-refresh-browser.log`. Exact publication/production status is tracked in Obsidian Projects/Bancada.md. The user's exact signed-in refresh message was requested asynchronously; no current provider key/session or authenticated raw coverage was obtained. This proof establishes the reproduced scheduling fix, not universal live bookmaker availability.
+
 ## Current: demand refresh, Euro and World Cup, 2026-11-16
 
 User asked to continue implementation and replace Eredivisie/Conference in the proposed profile with men's Euro/World Cup finals when active. `PROPLINE_SPORTS=europe` now expands to Portugal, Premier League, LaLiga, Bundesliga, Serie A, Ligue1, Champions League, Europa League, NBA and the two conditional international finals. Previous explicit lists, older names and accepted obligations remain supported. Do not silently substitute qualifiers, women's/club competitions or outright winners. See [EUROPEAN-COVERAGE.md](EUROPEAN-COVERAGE.md).

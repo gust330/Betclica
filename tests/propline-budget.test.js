@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fetchPropLine,propLineDiscoveryLimit} from '../src/propline.js';
-import {COMPETITION_NAMES,SEASONAL_COMPETITIONS} from '../public/competitions.js';
+import {COMPETITION_NAMES,SEASONAL_COMPETITIONS,EUROPEAN_COMPETITIONS,DEFAULT_COMPETITIONS} from '../public/competitions.js';
 
 const leagues=Object.keys(COMPETITION_NAMES).filter(k=>(k.startsWith('soccer_')||k==='basketball_nba')&&!SEASONAL_COMPETITIONS.includes(k));
 const day=new Date().toISOString().slice(0,10),midnight=Date.parse(day+'T00:00:00Z');
@@ -74,4 +74,21 @@ test('observed use by another client stops further requests at the configured ac
  const usage={propline:{day,used:0,oddsUsed:0,verified:leagues}},calls=[];
  t.mock.method(globalThis,'fetch',async url=>{calls.push(String(url));return new Response('[]',{headers:{'X-Daily-Used':'900','X-Daily-Limit':'1000'}});});
  await fetchPropLine(config,usage);assert.equal(calls.length,1);assert.equal(usage.propline.used,900);
+});
+
+test('stale Portugal, Champions League and NBA prices refresh before slow optional identity discovery',async t=>{
+ const base=midnight+23*3600000,selected=EUROPEAN_COMPETITIONS.filter(l=>!SEASONAL_COMPETITIONS.includes(l));let clock=base;const reads=[];
+ t.mock.method(Date,'now',()=>clock);
+ const known=DEFAULT_COMPETITIONS.map(league=>({id:'propline:'+league+':match',provider:'propline',providerEventId:league+'-match',providerSport:league,sport:league.startsWith('soccer')?'football':'basketball',home:'Home',away:'Away',start:base+3600000,updated:base-3600000,outcomes:{home:2,draw:3,away:4},marketInfo:{}}));
+ const usage={propline:{day,used:0,oddsUsed:0,verified:selected,cursor:1}};
+ t.mock.method(globalThis,'fetch',async url=>{
+  url=String(url);if(url.includes('site.api.espn.com'))return new Response('{}');
+  const league=new URL(url).pathname.split('/')[3];
+  if(url.includes('/odds?')){clock+=1000;reads.push(league);return new Response(JSON.stringify([{id:league+'-match',home_team:'Home',away_team:'Away',home_team_id:'espn.soccer:1',away_team_id:'espn.soccer:2',commence_time:new Date(base+3600000).toISOString(),bookmakers:[{key:'bovada',markets:[{key:'h2h',last_update:new Date(clock).toISOString(),outcomes:[{name:'Home',price:100},{name:'Away',price:200},...league.startsWith('soccer')?[{name:'Draw',price:250}]:[]]},{key:'anytime_goal_scorer',last_update:new Date(clock).toISOString(),outcomes:[{name:'Player',price:150,player_id:'espn:100'}]}]}]}]));}
+  if(url.endsWith('/ids'))clock+=12000;
+  return new Response('[]');
+ });
+ const batch=await fetchPropLine({...config,proplineLeagues:selected,knownEvents:known,extendedMarkets:true,deadline:base+40000},usage);
+ for(const league of DEFAULT_COMPETITIONS)assert(batch.events.some(e=>e.providerSport===league),'Retain fresh primary quotes for '+league);
+ assert.deepEqual(reads.slice(0,3).sort(),DEFAULT_COMPETITIONS.slice().sort());assert.equal(new Set(reads).size,selected.length,'Optional lookups cannot consume the deadline before core odds');
 });
