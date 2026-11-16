@@ -53,11 +53,11 @@ export function mergeFeed(s,batch){
    if(changed){s.feed.corrections??=[];const signature=JSON.stringify(result);if(!s.feed.corrections.some(x=>x.event===e.id&&x.signature===signature))s.feed.corrections.push({...result,event:e.id,at:Date.now(),signature});}
    else settle(s,e.id,result);
   }
-  Object.assign(s.feed,{configured:true,updated:Date.now(),coverage:[...new Set([...(s.feed.coverage||[]),...batch.coverage])],oddsPaused:!!batch.oddsPaused,error:batch.error||null});
+  Object.assign(s.feed,{configured:true,updated:Date.now(),coverage:[...new Set([...(s.feed.coverage||[]),...batch.coverage])],oddsPaused:!!batch.oddsPaused,error:batch.error||null,...Object.hasOwn(batch,'marketCoverage')?{marketCoverage:batch.marketCoverage}:{}});
 }
 async function readJson(url,headers){const r=await fetch(url,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('Fornecedor indisponível ou cobertura não suportada.');const text=await r.text();assert(Buffer.byteLength(text)<=3000000,'Resposta demasiado grande.');return JSON.parse(text);}
 async function fetchPrimaryBatch(config,usage,pending=[]){
-  if(config.url){const u=new URL(config.url);assert(u.protocol==='https:','O feed deve usar HTTPS.');const batch=normalizeFeed(await readJson(u,{Authorization:`Bearer ${config.token||''}`}));batch.events=batch.events.map(e=>filterMarketQuotes(e,config.extendedMarkets));return batch;}
+  if(config.url){const u=new URL(config.url);assert(u.protocol==='https:','O feed deve usar HTTPS.');const batch=normalizeFeed(await readJson(u,{Authorization:`Bearer ${config.token||''}`}));batch.events=batch.events.map(e=>filterMarketQuotes(e,config.extendedMarkets));return {...batch,marketCoverage:null};}
   if(config.provider==='propline'){
     const legacy=pending.filter(e=>e.id?.startsWith('odds:'));
     assert(!legacy.length||config.key,'Mantém ODDS_API_KEY até liquidar as apostas anteriores.');
@@ -103,7 +103,7 @@ async function fetchPrimaryBatch(config,usage,pending=[]){
     }catch{failed();}
   }
   if(batch.error&&!successful)throw new Error(batch.error);
-  batch.coverage=[...new Set(leagues.filter(l=>usage.verified.includes(l)).map(l=>l.startsWith('soccer')?'football':'basketball'))];return batch;
+  batch.coverage=[...new Set(leagues.filter(l=>usage.verified.includes(l)).map(l=>l.startsWith('soccer')?'football':'basketball'))];return {...batch,marketCoverage:null};
 }
 
 export async function fetchBatch(config,usage,pending=[]){
@@ -118,6 +118,7 @@ export async function fetchBatch(config,usage,pending=[]){
  if(config.url||config.proplineKey||config.key||primary.length)try{
   const other=await fetchPrimaryBatch({...config,knownEvents:config.knownEvents?.filter(e=>e.provider!=='kalshi')},usage,primary);
   for(const key of ['events','results','coverage','invalidated'])batch[key].push(...other[key]||[]);batch.oddsPaused||=other.oddsPaused;if(other.error)errors.push(other.error);
+  if(Object.hasOwn(other,'marketCoverage'))batch.marketCoverage=other.marketCoverage;
  }catch{errors.push('Fornecedor de futebol/basquetebol indisponível.');}
  batch.coverage=[...new Set(batch.coverage)];if(errors.length){batch.error=errors.join(' ');batch.oddsPaused=true;}return batch;
 }

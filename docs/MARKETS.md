@@ -76,6 +76,8 @@ The match sheet uses native dialog focus/Escape, category buttons, grouped paire
 
 ## Proof and remaining acceptance
 
+In a real league, **Ver ligações → Mercados** shows the bookmaker, the timestamp/leagues of the last odds batch, fresh supported quote counts by category, and whether player quotes were absent, lacked confirmed identities, were stale or had unsupported conditions. It uses the response already fetched: no extra provider request or key disclosure. Counts describe that batch, not guaranteed coverage of every configured league or all future fixtures. The request-usage line helps distinguish a budget pause from absent player coverage. A throttled manual refresh explicitly reports the12-minute interval instead of claiming new data arrived.
+
 Focused engine/feed/parser tests cover identities, scorer/DNP/unknown distinctions, match/team stat orientation, missing versus zero counts, AET exclusion, late enrichment, fixed deadlines, corrections, source withdrawal, quote activation and mixed-market payouts. Real HTTP tests exercise reservation, idempotent replay, same-game rejection, late scorer/stat delivery, DNP refund, old-client refresh and switch-off replay. PostgreSQL tests exercise concurrent mixed-market replay and duplicate late results. Browser workflows cover market categories, stat selections, focus, replacement, mixed slips, unavailable categories and 320/390/1440px containment; captures: `shots/markets-mobile.png`, `shots/markets-desktop.png`.
 
 Live configured-source quote → acceptance → final settlement, physical phone/Safari feel and production activation remain unverified. No production data, existing service, credentials or provider plan was changed.

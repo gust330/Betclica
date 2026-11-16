@@ -1,5 +1,6 @@
 import {COMPETITION_NAMES,CUP_SOURCES,canonicalCompetition,competitionName} from '../public/competitions.js';
 import {readRegulationScore,readFootballDetails} from './regulation.js';
+import {quoteUpdatedAt} from '../public/markets.js';
 const LEAGUES=Object.keys(COMPETITION_NAMES);
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
 function decimal(price){check(typeof price==='number'&&Number.isFinite(price)&&Math.abs(price)>=100,'Preço PropLine inválido.');const value=price>0?1+price/100:1+100/-price;check(value>1&&value<=1000,'Preço PropLine inválido.');return value;}
@@ -29,6 +30,25 @@ function footballSelection(m,o,row,flip){
  return null;
 }
 const marketKey=m=>m.kind==='player'?`player:${m.playerId}:${m.stat}:${m.direction}:${m.point}`:m.kind==='stat_total'?`stat_total:${m.stat}:${m.side}:${m.direction}:${m.point}`:m.kind==='correct_score'?`correct_score:${m.home}:${m.away}`:m.kind==='team_total'?`team_total:${m.side}:${m.direction}:${m.point}`:`${m.kind}:${m.side}`;
+function marketCoverage(rows,events,league,book,extended){
+ const report={league,at:Date.now(),fixtures:0,offeredPlayers:0,missingPlayerIds:0,missingMatchIds:0,stalePlayers:0,available:{result:0,goals:0,players:0,stats:0}};
+ for(const row of rows){
+  if(row.live||row.status&&row.status!=='upcoming')continue;
+  const source=row.bookmakers?.find(b=>b.key===book);if(!source)continue;report.fixtures++;
+  for(const market of source.markets||[]){
+   if(market.period!=null||market.suspended_at!=null||!['anytime_goal_scorer','2plus_goals'].includes(market.key))continue;
+   for(const outcome of market.outcomes||[]){report.offeredPlayers++;if(!/^espn:\d{1,12}$/.test(outcome.player_id||''))report.missingPlayerIds++;else if(!resultIdentity(row))report.missingMatchIds++;}
+  }
+ }
+ const seen=new Set();
+ for(const event of events)for(const key of Object.keys(event.outcomes)){
+  const id=event.providerEventId+':'+key;if(seen.has(id))continue;seen.add(id);
+  const m=event.marketInfo?.[key],category=m?.kind==='player'?'players':m?.kind==='stat_total'?'stats':['total','team_total','btts'].includes(m?.kind)?'goals':'result';
+  if(!extended&&m&&!['total','spread'].includes(m.kind))continue;
+  if(event.start>Date.now()&&Date.now()-quoteUpdatedAt(event,key)<900000)report.available[category]++;else if(category==='players')report.stalePlayers++;
+ }
+ return report;
+}
 export function normalizePropLine(rows,scores,league,known=[],book='betclic_pt',regulationScores={}){
  check(LEAGUES.includes(league)&&Array.isArray(rows)&&Array.isArray(scores)&&rows.length<=2000&&scores.length<=2000,'Resposta PropLine inválida.');
  const sport=league.startsWith('soccer_')?'football':'basketball',events=[],results=[];
@@ -100,7 +120,7 @@ export async function fetchPropLine(config,usage){
  check(Number.isSafeInteger(budget)&&budget>=2&&budget<=1000,'Orçamento PropLine inválido (2–1000).');
  const day=new Date().toISOString().slice(0,10);if(usage.propline?.day!==day)usage.propline={day,used:0,oddsUsed:0,cursor:0};const u=usage.propline;
  u.scoreAt??={};u.verified??=[];u.idMaps??={};
- const batch={events:[],results:[],coverage:[],invalidated:[],oddsPaused:false};
+ const batch={events:[],results:[],coverage:[],invalidated:[],oddsPaused:false,marketCoverage:{book:config.proplineBook||'betclic_pt',budget,extended:!!config.extendedMarkets,at:Date.now(),leagues:[]}};
  const save=async()=>config.reserve?.(usage);
  const available=()=>!(u.retryAt>Date.now())&&u.used<Math.min(budget,u.limit??budget)&&!(config.deadline&&Date.now()+20000>config.deadline);
  let successful=0;
@@ -185,6 +205,7 @@ export async function fetchPropLine(config,usage){
    let rows=await request(league+'/odds?markets='+requested+'&bookmakers='+encodeURIComponent(config.proplineBook||'betclic_pt')+'&includeBookIds=true',true);
    if(config.extendedMarkets&&league.startsWith('soccer_'))rows=await withEspnIds(rows,league);
    const b=normalizePropLine(rows,[],league,known,config.proplineBook);batch.events.push(...b.events);batch.coverage.push(...b.coverage);successful++;
+   batch.marketCoverage.leagues.push(marketCoverage(rows,b.events,league,config.proplineBook||'betclic_pt',config.extendedMarkets));
    batch.invalidated.push(...known.filter(e=>e.providerSport===league&&!b.events.some(row=>row.id===e.id)).map(e=>e.id));
   }catch{failed();}
  }
