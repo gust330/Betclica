@@ -7,9 +7,20 @@ import {createDemo,execute,snapshot,recalculateGroup,expireCasino} from '../src/
 import {upgradeState,startNextSeason,createGroup} from '../src/leagues.js';
 import {accountData,removeAccount,transferHost} from '../src/accounts.js';
 import {executeOnce} from '../src/operations.js';
-import {casinoRandom} from '../src/casino.js';
+import {casinoRandom,publicCasinoRound} from '../src/casino.js';
 import {drawCrash,crashTime,crashMultiplier,CRASH_MAX,CRASH_VERSION} from '../public/crash-rules.js';
 const fresh=()=>upgradeState(createDemo());
+test('a running snapshot never certifies time past its hidden crash or auto-cashout deadline',t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});
+ for(const version of [2,3])for(const auto of [0,160]){
+  const round={id:'snapshot-test',status:'running',version,startedAt:1900000000000,settings:{auto},outcome:{point:186},serverSeed:'private'},dueAt=crashTime(round.startedAt,auto||186,version);
+  t.mock.timers.setTime(dueAt-1);assert.equal(publicCasinoRound(round).serverNow,dueAt-1);
+  t.mock.timers.setTime(dueAt+2000);const visible=publicCasinoRound(round);
+  assert.equal(visible.serverNow,dueAt-1);assert(crashMultiplier(round.startedAt,visible.serverNow,version)<(auto||186));
+  for(const key of ['serverSeed','outcome','payout','decisionAt','finishedAt'])assert(!(key in visible));
+  assert.equal(round.status,'running','Serialization must not mutate wallet-owned settlement');
+ }
+});
 const play=(s,game='coin',user='u1',group='g1')=>{const prepared=execute(s,user,{type:'casinoPrepare',group});return execute(s,user,{type:'casinoPlay',group,round:prepared.id,commitment:prepared.commitment,clientSeed:'ab'.repeat(32),stake:100,game,settings:casinoSettings(game)});};
 function liveCommand(s,auto=0,min=200,max=10001,version=CRASH_VERSION){
  const prepared=execute(s,'u1',{type:'casinoPrepare',group:'g1'}),round=s.casinoRounds.find(r=>r.id===prepared.id),clientSeed='ab'.repeat(32);

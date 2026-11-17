@@ -3,7 +3,14 @@ import {CASINO_VERSION,casinoSettings,resolveCasino,casinoPayout,uniformInteger,
 import {CRASH_VERSIONS,CRASH_START_DELAY,crashSettings,drawCrash,crashResolution} from '../public/crash-rules.js';
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
 export function publicCasinoRound(round){
- if(round.status==='running')return Object.fromEntries(['id','version','user','group','season','commitment','status','at','game','settings','clientSeed','stake','startedAt'].map(key=>[key,round[key]]).concat([['serverNow',Date.now()]]));
+ if(round.status==='running'){
+  const now=Date.now(),due=crashResolution(round,now);
+  // A read may have crossed the deadline while authenticating or building its
+  // response. Never certify an already-ended instant as running, or leak its
+  // future deadline/point. The next settlement read still owns wallet changes.
+  const serverNow=due?Math.min(now,due.decisionAt-1):now;
+  return Object.fromEntries(['id','version','user','group','season','commitment','status','at','game','settings','clientSeed','stake','startedAt'].map(key=>[key,round[key]]).concat([['serverNow',serverNow]]));
+ }
  const {serverSeed,...visible}=round,status=round.status==='prepared'&&round.expiresAt<=Date.now()?'expired':round.status;
  return {...visible,status,...status!=='prepared'?{serverSeed}:{}};
 }

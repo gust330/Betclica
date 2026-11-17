@@ -1,28 +1,28 @@
 import {CASINO_GAMES,CRASH_TARGETS,PLINKO_PAY,SLOT_PAY,WHEEL_PAY,RED_NUMBERS,casinoSettings} from './casino-rules.js';
 import {newClientSeed,verifyCasinoRound} from './casino-verify.js';
 import {crashSettings,crashMultiplier,CRASH_VERSION,CRASH_VERSIONS} from './crash-rules.js';
-import {casinoSymbol as symbol,dicePips,mountCasinoMotion,casinoMotionDuration,crashScene} from './casino-motion.js';
+import {casinoSymbol as symbol,dicePips,mountCasinoMotion,casinoMotionDuration,crashScene,crashContinuation} from './casino-motion.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(n/100),mult=n=>new Intl.NumberFormat('pt-PT',{maximumFractionDigits:3}).format(n)+'×';
 const crashNumber=new Intl.NumberFormat('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2}),crashLabel=n=>crashNumber.format(n/100)+'×';
 const knownProofs=new Map();
 let catalogScroll=0;
 let scope=Symbol(),scopeKey='',gameId=null,category='Todos',search='',stake='2',settings={},phase='idle',result=null,proof=null,message='';
-let live=null,liveClock=null,liveStop=null,liveTimer=0,liveFrame=0,livePolling=false,motion=null,motionStop=null;
+let live=null,liveClock=null,liveStop=null,liveShown=null,cashoutAt=null,continuation=null,liveTimer=0,liveFrame=0,livePolling=false,motion=null,motionStop=null;
 let motionMedia=null,mountedContext=null;
 const pendingKey=d=>`betclica-casino:${d.user}:${d.group.id}`;
 function pending(d){try{return JSON.parse(sessionStorage.getItem(pendingKey(d))||'null');}catch{throw new Error('Permite o armazenamento desta sessão para recuperar rondas em segurança.');}}
 function savePending(d,value){if(value)sessionStorage.setItem(pendingKey(d),JSON.stringify(value));else sessionStorage.removeItem(pendingKey(d));}
-export function resetCasino(){scope=Symbol();scopeKey='';gameId=null;phase='idle';result=null;proof=null;message='';settings={};stake='2';live=null;liveClock=null;liveStop=null;clearTimeout(liveTimer);cancelAnimationFrame(liveFrame);liveTimer=0;livePolling=false;motionStop?.();motionStop=null;if(motion){clearTimeout(motion.timer);motion.resolve();motion=null;}knownProofs.clear();}
+export function resetCasino(){scope=Symbol();scopeKey='';gameId=null;phase='idle';result=null;proof=null;message='';settings={};stake='2';live=null;liveClock=null;liveStop=null;liveShown=null;cashoutAt=null;continuation=null;clearTimeout(liveTimer);cancelAnimationFrame(liveFrame);liveTimer=0;livePolling=false;motionStop?.();motionStop=null;if(motion){clearTimeout(motion.timer);motion.resolve();motion=null;}knownProofs.clear();}
 function ensureScope(d){const key=[d.user,d.group.id,d.group.season].join(':');if(scopeKey!==key){resetCasino();scopeKey=key;}}
 const game=id=>CASINO_GAMES.find(g=>g.id===id);
 const searchText=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-PT').trim();
 const svg=(body,cls='')=>`<svg class="casino-art ${cls}" viewBox="0 0 320 200" fill="none" aria-hidden="true">${body}</svg>`;
-export function casinoArt(id,r){
+export function casinoArt(id,r,view){
  const o=r?.outcome;
  if(id==='crash'){
-  const stopped=CRASH_VERSIONS.includes(r?.version),value=r?.reason==='crash'?o.point:r?.cashout,scene=stopped?crashScene(r.startedAt,r.finishedAt,value,r.version):{path:'M24 173 L24 173',x:24,y:173},lost=stopped&&r.reason==='crash';
-  return svg(`<path d="M24 25v148h275M24 124h275M24 75h275" stroke="currentColor" opacity=".12"/><path class="crash-curve" d="${scene.path}" stroke="currentColor" stroke-width="4"/><g class="crash-marker" transform="translate(${scene.x} ${scene.y})"><circle r="6" fill="currentColor"/><circle class="crash-ring" r="12" stroke="currentColor" opacity=".3"/>${lost?'<path d="m-8-8 16 16M8-8-8 8" stroke="currentColor" stroke-width="3"/>':''}</g><text x="160" y="105" text-anchor="middle" fill="currentColor" class="casino-svg-number crash-multiplier">${stopped?crashLabel(value):o?crashLabel(o.point):'0,00×'}</text>`,'art-crash');
+  const stopped=CRASH_VERSIONS.includes(r?.version),value=view?.value??(r?.reason==='crash'?o.point:r?.cashout),scene=stopped?crashScene(r.startedAt,view?.now??r.finishedAt,value,r.version,view?r.finishedAt:undefined):{path:'M24 173 L24 173',x:24,y:173},crashed=view?.crashed??(stopped&&r.reason==='crash');
+  return svg(`<path d="M24 25v148h275M24 124h275M24 75h275" stroke="currentColor" opacity=".12"/><path class="crash-curve" d="${scene.path}" stroke="currentColor" stroke-width="4"/><g class="crash-marker" transform="translate(${scene.x} ${scene.y})"><circle r="6" fill="currentColor"/><circle class="crash-ring" r="12" stroke="currentColor" opacity=".3"/>${crashed?'<path d="m-8-8 16 16M8-8-8 8" stroke="currentColor" stroke-width="3"/>':''}</g><g class="crash-cashout-marker" visibility="${scene.cashout?'visible':'hidden'}" transform="translate(${scene.cashout?.join(' ')||'0 0'})"><path d="M0 0v24" stroke="currentColor" stroke-dasharray="2 3"/><circle r="5" fill="var(--casino-surface)" stroke="currentColor" stroke-width="2"/></g><text x="160" y="105" text-anchor="middle" fill="currentColor" class="casino-svg-number crash-multiplier">${stopped?crashLabel(value):o?crashLabel(o.point):'0,00×'}</text>`,'art-crash');
  }
  if(id==='plinko'){
   let pegs='';for(let row=0;row<8;row++)for(let col=0;col<=row;col++)pegs+=`<circle class="plinko-peg" data-row="${row}" data-col="${col}" cx="${160+(col-row/2)*23}" cy="${25+row*18}" r="3" fill="currentColor" opacity=".45"/>`;
@@ -57,18 +57,20 @@ function choices(id){
 }
 function receipt(round){knownProofs.set(round.id,round);return `<article class="casino-receipt"><div><strong>${esc(game(round.game)?.name||round.game)}</strong><small>${new Date(round.finishedAt).toLocaleString('pt-PT')}</small></div><span>Entrada ${money(round.stake)}</span><strong class="${round.payout>round.stake?'positive':''}">${money(round.payout)} <small>retorno</small></strong><button data-action="casinoProof" data-round="${round.id}" class="subtle-button">Verificar</button></article>`;}
 export function casinoHistory(rounds=[]){rounds=rounds.filter(r=>r.status==='settled');return rounds.length?`<div class="casino-history">${rounds.map(receipt).join('')}</div>`:'<p class="fine-print">Ainda não jogaste nesta época.</p>';}
-function liveCashout(){return `<button id="casino-cashout" type="button" data-action="casinoCashout" class="lime-button full casino-cashout" aria-label="Levantar agora ao multiplicador atual" ${phase==='cashing'?'disabled':''}><span>${phase==='cashing'?'A confirmar…':'Levantar agora'}</span><strong aria-hidden="true">${money(live.stake)}</strong></button>`;}
+function liveCashout(){return `<button id="casino-cashout" type="button" data-action="casinoCashout" class="lime-button full casino-cashout" aria-label="Pedir levantamento ao servidor" ${phase==='cashing'?'disabled':''}><span>${phase==='cashing'?'A confirmar…':'Levantar agora'}</span><strong aria-hidden="true">${money(live.stake)}</strong></button>`;}
+function continuationView(){return crashContinuation(result,continuation.done?Infinity:performance.now()-continuation.local);}
 function gameStage(g,r){
- const revealing=phase==='revealing',running=!!live&&g.id==='crash';
- const status=running?`<strong class="crash-status">${phase==='cashing'?'A confirmar o levantamento…':'Ronda em curso · levanta antes da quebra'}</strong><output class="crash-live-value" aria-live="off" aria-label="Multiplicador atual">0,00×</output><small>Entrada ${money(live.stake)} · ${live.settings.auto?'automático em '+mult(live.settings.auto/100):'levantamento manual'}</small>`:
+ const revealing=phase==='revealing',running=!!live&&g.id==='crash',view=continuation&&r&&continuation.id===r.id?continuationView():null;
+ const status=view?`<strong class="crash-status">Retorno confirmado · ${money(r.payout)}</strong><output class="crash-live-value" aria-live="off" aria-label="Multiplicador do desfecho">${crashLabel(view.value)}</output><small>Levantaste em ${crashLabel(r.cashout)} · entrada ${money(r.stake)}</small><small>${view.done?view.crashed?'Quebrou em '+crashLabel(view.value):'Limite da ronda · '+crashLabel(view.value):'A ronda continua · o teu retorno já está confirmado.'}</small>`:
+  running?`<strong class="crash-status">${phase==='cashing'?'A confirmar o levantamento…':'Ronda em curso · levanta antes da quebra'}</strong><output class="crash-live-value" aria-live="off" aria-label="Multiplicador confirmado">0,00×</output><small>Último valor confirmado · entrada ${money(live.stake)} · ${live.settings.auto?'automático em '+mult(live.settings.auto/100):'levantamento manual'}</small>`:
   revealing?'<strong>A ronda está a revelar-se…</strong><small>O resultado já está sorteado. A animação não o altera.</small>':
   ['preparing','playing','recovering'].includes(phase)?'<strong>A confirmar a ronda…</strong>':
   r?`<strong>${CRASH_VERSIONS.includes(r.version)&&r.reason==='crash'?'Quebrou · perdeste a entrada':r.payout>r.stake?'Retorno superior à entrada':r.payout===r.stake?'Entrada devolvida':r.payout?'Retorno parcial':'Sem retorno nesta ronda'}</strong><span>${money(r.payout)}</span><small>${esc(outcomeText(r))}</small><small>${CRASH_VERSIONS.includes(r.version)&&r.reason==='crash'?'Entrada perdida':'Entrada'} ${money(r.stake)} · ${mult(r.num/r.den)}</small>`:
   '<strong>A próxima ronda é tua.</strong><span class="casino-stage-note">Escolhe a entrada e joga quando quiseres.</span>';
- return `<div class="casino-stage" data-phase="${phase}" data-game="${g.id}" ${CRASH_VERSIONS.includes(r?.version)&&r.reason==='crash'&&phase==='result'?'data-crashed="true"':''}>${casinoArt(g.id,revealing||running?null:r)}${g.id==='plinko'?`<ol class="plinko-returns" aria-label="Retorno por destino, da esquerda para a direita">${PLINKO_PAY.map((n,i)=>`<li ${!revealing&&r?.outcome.bucket===i?'data-hit="true"':''}>${mult(n/100)}</li>`).join('')}</ol>`:''}<div class="casino-result" role="status" aria-live="polite">${status}</div>${running?liveCashout():''}${revealing?'<button type="button" data-action="casinoSkip" class="subtle-button casino-skip">Revelar agora</button>':''}</div>`;
+ return `<div class="casino-stage" data-phase="${phase}" data-game="${g.id}" ${view?.crashed?'data-observed-crash="true"':''} ${CRASH_VERSIONS.includes(r?.version)&&r.reason==='crash'&&phase==='result'?'data-crashed="true"':''}>${casinoArt(g.id,revealing||running?null:r,view)}${g.id==='plinko'?`<ol class="plinko-returns" aria-label="Retorno por destino, da esquerda para a direita">${PLINKO_PAY.map((n,i)=>`<li ${!revealing&&r?.outcome.bucket===i?'data-hit="true"':''}>${mult(n/100)}</li>`).join('')}</ol>`:''}<div class="casino-result" role="status" aria-live="polite">${status}</div>${running?liveCashout():''}${phase==='watching'?'<button id="casino-watch-end" type="button" data-action="casinoWatchEnd" class="subtle-button casino-skip">Ver desfecho</button>':''}${revealing?'<button type="button" data-action="casinoSkip" class="subtle-button casino-skip">Revelar agora</button>':''}</div>`;
 }
 function gameControls(d,g,r,uncertain){
- const running=!!live,busy=['preparing','playing','revealing','recovering','cashing'].includes(phase),blocked=busy||!!uncertain||running;
+ const running=!!live,busy=['preparing','playing','revealing','recovering','cashing','watching'].includes(phase),blocked=busy||!!uncertain||running;
  return `<form id="casino-form" class="casino-controls"><div class="casino-control-balance"><span>Carteira desta liga</span><strong>${money(d.me.cash)}</strong></div><fieldset ${blocked?'disabled':''}>${choices(g.id)}<label class="field">Entrada em euros virtuais<input id="casino-stake" name="stake" type="text" inputmode="decimal" autocomplete="off" value="${esc(stake)}" aria-describedby="casino-error" required></label><div class="casino-stakes">${[1,2,5,10].map(v=>`<button type="button" data-action="casinoStake" data-stake="${v}" class="subtle-button">${v} €</button>`).join('')}</div><button id="casino-play" type="submit" class="lime-button full" ${blocked||d.group.end<=Date.now()||d.group.closed?'disabled':''}>${running?'Entrada em jogo':uncertain?'Ronda anterior por confirmar':busy?'Ronda em curso…':(g.id==='crash'?'Entrar · ':'Jogar · ')+money(Number(stake.replace(',','.'))*100||0)}</button></fieldset>${running?`<p class="fine-print">O servidor confirma o valor no instante em que processa o pedido. Automático e limite de 100× mantêm-se mesmo se fechares a página.</p>`:uncertain?`<p class="fine-print">Ronda pendente: ${esc(game(uncertain.command.game)?.name)} · entrada ${money(uncertain.command.stake)}.</p><button type="button" data-action="casinoRecover" class="lime-button full">Recuperar esta ronda</button>`:''}<p id="casino-error" class="form-error" role="alert">${esc(message)}</p><details class="casino-commit"><summary>Compromisso ${running?'desta':'da próxima'} ronda</summary><code>${esc(live?.commitment||d.casino?.active?.commitment||'A preparar antes do sorteio…')}</code><p>A semente do dispositivo só é criada depois deste compromisso.</p></details><p class="fine-print">${g.id==='crash'?'Começa em 0×. Levantar abaixo de 1× devolve menos do que a entrada. Se quebrar antes de levantares, perdes toda a entrada desta ronda.':'Uma confirmação, uma ronda. Entrada e retorno são registados juntos.'}</p>${r&&phase==='result'?`<button type="button" class="subtle-button full" data-action="casinoProof" data-round="${r.id}">Verificar esta ronda</button>`:''}</form>`;
 }
 export function casinoView(d){
@@ -94,7 +96,7 @@ export function casinoInput(event,ctx){
 export async function casinoAction(action,el,ctx){
  if(!action?.startsWith('casino'))return false;const d=ctx.current();ensureScope(d);
  if(['casinoGame','casinoBack','casinoCategory'].includes(action)&&['preparing','playing','revealing','recovering','cashing'].includes(phase))throw new Error('Aguarda a confirmação desta ronda.');
- if(action==='casinoGame'){const key=scope;catalogScroll=window.scrollY;gameId=live?'crash':el.dataset.game;phase=live?'live':'preparing';result=null;message=live&&el.dataset.game!=='crash'?'Termina a ronda Crash antes de entrar noutro jogo.':'';ctx.render();window.scrollTo({top:0,behavior:'instant'});if(!live){try{const prepared=await ctx.command({type:'casinoPrepare'});if(scope!==key)return true;if(prepared.status==='running'){adoptLive(prepared);gameId='crash';}}finally{if(scope===key){phase=live?'live':'idle';ctx.render();}}}document.querySelector('.casino-game-heading h1')?.focus({preventScroll:true});}
+ if(action==='casinoGame'){const key=scope;catalogScroll=window.scrollY;gameId=live?'crash':el.dataset.game;phase=live?'live':'preparing';result=null;continuation=null;message=live&&el.dataset.game!=='crash'?'Termina a ronda Crash antes de entrar noutro jogo.':'';ctx.render();window.scrollTo({top:0,behavior:'instant'});if(!live){try{const prepared=await ctx.command({type:'casinoPrepare'});if(scope!==key)return true;if(prepared.status==='running'){adoptLive(prepared);gameId='crash';}}finally{if(scope===key){phase=live?'live':'idle';ctx.render();}}}document.querySelector('.casino-game-heading h1')?.focus({preventScroll:true});}
  if(action==='casinoBack'){const previous=gameId;gameId=null;message='';ctx.render();(document.querySelector('[data-action=casinoGame][data-game="'+previous+'"]')||document.querySelector('#casino-lounge-title'))?.focus({preventScroll:true});window.scrollTo({top:catalogScroll,behavior:'instant'});}
  if(action==='casinoCategory'){category=el.dataset.category;ctx.render();}
  if(action==='casinoStake'){stake=el.dataset.stake;ctx.render();}
@@ -108,15 +110,22 @@ export async function casinoAction(action,el,ctx){
  if(action==='casinoRecover'){if(live){gameId='crash';ctx.render();}else await playCasino(null,ctx);}
  if(action==='casinoCashout')await cashout(ctx);
  if(action==='casinoSkip'&&motion){clearTimeout(motion.timer);motion.resolve();}
+ if(action==='casinoWatchEnd'&&continuation){continuation.done=true;phase='result';ctx.render();document.querySelector('#casino-play')?.focus({preventScroll:true});}
  return true;
 }
 function adoptLive(round) {
+ // Animate only through time the server has confirmed alive. Extrapolating
+ // beyond that horizon can show a multiplier higher than the hidden crash.
+ const same=live?.id===round.id;
+ if(!same||round.serverNow>liveClock.server){
+  liveClock={from:same?liveNow():round.serverNow,server:round.serverNow,local:performance.now()};
+ }
+ if(!same)liveShown=null;
  live=round;
- liveClock={server:round.serverNow,local:performance.now()};
  stake=String(round.stake/100);settings.crash=round.settings;
 }
-function liveNow(){return liveClock.server+performance.now()-liveClock.local;}
-function scheduleLive(ctx,delay=750) {
+function liveNow(){return Math.min(liveClock.server,liveClock.from+Math.max(0,performance.now()-liveClock.local));}
+function scheduleLive(ctx,delay=250) {
  if(!live||liveTimer||livePolling)return;
  const key=scope;liveTimer=setTimeout(()=>{liveTimer=0;if(scope===key)pollCrash(ctx);},delay);
 }
@@ -127,27 +136,39 @@ async function finishReceipt(record,ctx,{state,previous,navigate=false,animate=t
  if(scope!==key)return;
  if(state&&ctx.current()===previous)ctx.receive(state);
  if(scope!==key)return;
- savePending(d,null);result=record;live=null;liveClock=null;liveStop=null;clearTimeout(liveTimer);liveTimer=0;cancelAnimationFrame(liveFrame);
+ continuation=live?.id===record.id&&record.reason!=='crash'?{id:record.id,local:performance.now(),done:false}:null;
+ savePending(d,null);result=record;live=null;liveClock=null;liveStop=null;liveShown=null;cashoutAt=null;clearTimeout(liveTimer);liveTimer=0;cancelAnimationFrame(liveFrame);
  if(navigate)gameId=record.game;
  const duration=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?casinoMotionDuration(record.game):0;
  if(duration) {
   await new Promise(resolve=>{motion={record,start:performance.now(),resolve,timer:setTimeout(resolve,duration)};phase='revealing';ctx.render();});
   if(scope!==key)return;motionStop?.();motionStop=null;motion=null;
  }
- phase='result';message=saved&&saved.season!==d.group.season?'Ronda recuperada da época anterior; o saldo atual não foi alterado.':'';ctx.render();
+ phase=continuation&&!continuationView().done?'watching':'result';message=saved&&saved.season!==d.group.season?'Ronda recuperada da época anterior; o saldo atual não foi alterado.':'';ctx.render();
 }
 async function pollCrash(ctx) {
  if(!live||livePolling)return;
- if(phase==='cashing'){scheduleLive(ctx);return;}
  const key=scope,previous=ctx.current(),id=live.id;livePolling=true;
  try {
   const response=await ctx.api('/api/casino/round?live=1&group='+encodeURIComponent(previous.group.id)+'&id='+encodeURIComponent(id));
-  if(scope!==key||!live||live.id!==id||phase==='cashing')return;
+  if(scope!==key||!live||live.id!==id||phase==='cashing'&&response.round.status==='settled')return;
   if(response.round.status==='settled')await finishReceipt(response.round,ctx,{state:response.state,previous,animate:false});
   else if(response.round.status==='running'){adoptLive(response.round);if(message){message='';const error=document.querySelector('#casino-error');if(error)error.textContent='';}}
  } catch(error) {
-  if(scope===key&&live){message='Ligação interrompida. O levantamento automático mantém-se ativo. Tenta levantar de novo ou aguarda a recuperação.';const el=document.querySelector('#casino-error');if(el)el.textContent=message;}
+  if(scope===key&&live){message='Ligação interrompida. O ecrã para no último valor confirmado; a ronda continua no servidor. O levantamento automático mantém-se ativo.';const el=document.querySelector('#casino-error');if(el)el.textContent=message;}
  } finally {if(scope===key){livePolling=false;scheduleLive(ctx);}}
+}
+function paintCrash(stage,round,moment,value,reduced,markedAt){
+ const label=crashLabel(value);
+ stage.querySelector('.crash-multiplier').textContent=label;
+ stage.querySelector('.crash-live-value').textContent=label;
+ if(reduced)return;
+ const scene=crashScene(round.startedAt,moment,value,round.version,markedAt);
+ stage.querySelector('.crash-curve').setAttribute('d',scene.path);
+ stage.querySelector('.crash-marker').setAttribute('transform','translate('+scene.x+' '+scene.y+')');
+ const marker=stage.querySelector('.crash-cashout-marker');
+ marker.setAttribute('visibility',scene.cashout?'visible':'hidden');
+ if(scene.cashout)marker.setAttribute('transform','translate('+scene.cashout.join(' ')+')');
 }
 export function mountCasino(ctx) {
  mountedContext=ctx;
@@ -155,6 +176,17 @@ export function mountCasino(ctx) {
  motionStop?.();motionStop=null;cancelAnimationFrame(liveFrame);
  const stage=document.querySelector('.casino-stage');
  if(stage&&phase==='revealing'&&motion)motionStop=mountCasinoMotion(stage,motion.record,performance.now()-motion.start);
+ if(stage?.dataset.game==='crash'&&phase==='watching'&&continuation){
+  const key=scope,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;let last=-1;
+  function watch(){
+   if(scope!==key||!continuation||phase!=='watching'||!stage.isConnected)return;
+   const view=continuationView(),bucket=Math.floor(performance.now()/(reduced?250:50));
+   if(view.done){phase='result';ctx.render();return;}
+   if(bucket!==last){last=bucket;paintCrash(stage,result,view.now,view.value,reduced,result.finishedAt);}
+   liveFrame=requestAnimationFrame(watch);
+  }
+  watch();return;
+ }
  if(!live)return;
  scheduleLive(ctx);
  if(!stage||stage.dataset.game!=='crash')return;
@@ -162,40 +194,36 @@ export function mountCasino(ctx) {
  let last=-1;
  function tick() {
   if(scope!==key||!live||!stage.isConnected)return;
-  const now=liveNow(),bucket=Math.floor(now/(reduced?250:50));
+  const now=liveNow(),bucket=Math.floor(performance.now()/(reduced?250:50));
   if(bucket!==last) {
-   last=bucket;const moment=liveStop??now,waiting=moment<live.startedAt,value=crashMultiplier(live.startedAt,moment,live.version),label=crashLabel(value),confirming=phase==='cashing'||liveStop!==null;
-   stage.querySelector('.crash-multiplier').textContent=label;
-   stage.querySelector('.crash-live-value').textContent=label;
-   const button=document.querySelector('.casino-cashout'),cash=button?.querySelector('strong');if(cash)cash.textContent=money(Math.floor(live.stake*value/100));
-   if(button){button.disabled=confirming;button.setAttribute('aria-disabled',String(waiting&&live.version===3));button.querySelector('span').textContent=confirming?'A confirmar…':waiting?live.version===3?'A arrancar…':'Cancelar entrada':'Levantar agora';button.setAttribute('aria-label',waiting?'A aguardar o arranque da ronda':'Levantar agora ao multiplicador atual');}
-   const status=stage.querySelector('.crash-status'),statusText=confirming?'A confirmar o resultado…':waiting?live.version===3?'A arrancar em 0,00×':'A arrancar em 1,00×':live.version===3&&value<100?'Abaixo de 1×, recebes menos do que apostaste':'Ronda em curso · levanta antes da quebra';
+   last=bucket;const moment=liveStop??now,waiting=moment<live.startedAt,value=crashMultiplier(live.startedAt,moment,live.version),confirming=phase==='cashing'||liveStop!==null,stale=performance.now()-liveClock.local>1500;
+   liveShown=moment;
+   paintCrash(stage,live,moment,value,reduced);
+   const quote=cashoutAt===null?value:crashMultiplier(live.startedAt,cashoutAt,live.version);
+   const button=document.querySelector('.casino-cashout'),cash=button?.querySelector('strong');if(cash)cash.textContent=money(Math.floor(live.stake*quote/100));
+   if(button){button.disabled=confirming;button.setAttribute('aria-disabled',String(waiting&&live.version===3));button.querySelector('span').textContent=confirming?'A confirmar…':waiting?live.version===3?'A arrancar…':'Cancelar entrada':'Levantar agora';button.setAttribute('aria-label',waiting?'A aguardar o arranque da ronda':'Pedir levantamento ao servidor');}
+   const status=stage.querySelector('.crash-status'),statusText=confirming?'A confirmar o resultado…':stale?'À espera do servidor · último valor confirmado':waiting?live.version===3?'A arrancar em 0,00×':'A arrancar em 1,00×':live.version===3&&value<100?'Abaixo de 1×, recebes menos do que apostaste':'Ronda em curso · levanta antes da quebra';
    if(status.textContent!==statusText)status.textContent=statusText;
-   if(!reduced) {
-    const scene=crashScene(live.startedAt,moment,value,live.version);
-    stage.querySelector('.crash-curve').setAttribute('d',scene.path);
-    stage.querySelector('.crash-marker').setAttribute('transform','translate('+scene.x+' '+scene.y+')');
-   }
   }
-  liveFrame=requestAnimationFrame(tick);
+  if(liveStop===null)liveFrame=requestAnimationFrame(tick);
  }
  tick();
 }
 async function cashout(ctx) {
  if(!live||phase==='cashing'||liveStop!==null)return;
  if(live.version===3&&liveNow()<live.startedAt)return;
- const key=scope;phase='cashing';message='';ctx.render();
+ const key=scope;cashoutAt=liveShown??liveNow();phase='cashing';message='';ctx.render();
  try {
   const record=await ctx.command({type:'casinoCrashCashout',round:live.id});
   if(scope!==key)return;
   await finishReceipt(record,ctx,{animate:false});
-  document.querySelector('#casino-play')?.focus({preventScroll:true});
+  document.querySelector(phase==='watching'?'#casino-watch-end':'#casino-play')?.focus({preventScroll:true});
  } catch(error) {
-  if(scope!==key)return;phase='live';message=error.message;ctx.render();
+  if(scope!==key)return;liveStop=null;cashoutAt=null;phase='live';message=error.message;clearTimeout(liveTimer);liveTimer=0;scheduleLive(ctx,0);ctx.render();
  }
 }
 async function playCasino(form,ctx){
- const d=ctx.current();ensureScope(d);const key=scope;if(live||['preparing','playing','revealing','recovering','cashing'].includes(phase))return;
+ const d=ctx.current();ensureScope(d);const key=scope;if(live||['preparing','playing','revealing','recovering','cashing','watching'].includes(phase))return;
  let saved=pending(d);message='';
  try{
   if(saved){

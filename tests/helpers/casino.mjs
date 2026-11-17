@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';import {writeFileSync,mkdirSync} from 'n
 import {CASINO_GAMES} from '../../public/casino-rules.js';import {verifyCasinoRound} from '../../public/casino-verify.js';
 import {checkEnvironmentMotion} from './motion.mjs';
 export async function checkCasino({S,ev,wait,click,fill,checks,group}){
+ const finishCrash=async()=>{await wait('["watching","result"].includes(document.querySelector(".casino-stage")?.dataset.phase)');if(await ev('document.querySelector(".casino-stage")?.dataset.phase==="watching"'))await click('[data-action=casinoWatchEnd]');await wait('document.querySelector(".casino-stage")?.dataset.phase==="result"');};
  await checkEnvironmentMotion({S,ev,wait,checks});
  await click('[data-action=environment][data-environment=casino]');assert.equal(await ev('document.querySelectorAll(".casino-cover").length'),9);
  await fill('#casino-search','slots');assert.equal(await ev('document.querySelectorAll(".casino-cover").length'),1);await fill('#casino-search','tres');assert(await ev('[...document.querySelectorAll(".casino-cover")].some(b=>b.dataset.game==="slots")&&[...document.querySelectorAll(".casino-cover")].some(b=>b.dataset.game==="sicbo")'));await fill('#casino-search','plinko');assert.equal(await ev('document.querySelectorAll(".casino-cover").length'),1);await fill('#casino-search','no such game');assert(await ev('!!document.querySelector(".casino-empty")'));await fill('#casino-search','');
@@ -25,7 +26,7 @@ export async function checkCasino({S,ev,wait,click,fill,checks,group}){
    const box=await ev('(()=>{const r=document.querySelector("#casino-cashout").getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()');assert(box.width>=44&&box.height>=44&&box.y+box.height<=568);assert(await ev('document.elementFromPoint('+String(box.x+box.width/2)+','+String(box.y+box.height/2)+').closest("#casino-cashout")!==null'));
    await S('Page.captureScreenshot',{format:'png'}).then(r=>writeFileSync('shots/casino-v2-live-crash-mobile.png',Buffer.from(r.data,'base64')));
    await S('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});await S('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-   await wait('document.querySelector(".casino-stage")?.dataset.phase==="result"');await S('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+   await finishCrash();await S('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   }
   await wait('document.querySelector(".casino-stage")?.dataset.phase==="result"');
   const after=await state(),record=after.casino.rounds[0];assert.equal(record.game,g.id);assert(await verifyCasinoRound(record,before.casino.active.commitment));assert.equal(after.me.cash,previous-100+record.payout);profit+=record.payout-100;assert.equal(after.me.byMode.casino,profit);previous=after.me.cash;
@@ -45,7 +46,7 @@ export async function checkCasino({S,ev,wait,click,fill,checks,group}){
  await wait('document.querySelector("#casino-error").innerText.includes("interrompida")');await ev('window.fetch=window.beforeCrashFetch');await S('Page.reload');await wait('!!document.querySelector("[data-action=environment]")');await click('[data-action=environment][data-environment=casino]');
  if(await ev('!!document.querySelector("#casino-cashout")')){await new Promise(r=>setTimeout(r,1500));if(await ev('!!document.querySelector("#casino-cashout")')){assert(await ev('document.querySelector(".crash-live-value").textContent!=="1,00×"'),'Live multiplier must advance');await click('#casino-cashout');}}
  else await click('[data-action=casinoRecover]');
- await wait('document.querySelector(".casino-stage")?.dataset.phase==="result"');const crashAfter=await state(),crashRecord=crashAfter.casino.rounds[0];assert.equal(crashAfter.casino.rounds.length,crashBefore.casino.rounds.length+1);assert.equal(crashAfter.me.cash,crashBefore.me.cash-100+crashRecord.payout);assert(await verifyCasinoRound(crashRecord));await click('[data-action=casinoBack]');
+ await finishCrash();const crashAfter=await state(),crashRecord=crashAfter.casino.rounds[0];assert.equal(crashAfter.casino.rounds.length,crashBefore.casino.rounds.length+1);assert.equal(crashAfter.me.cash,crashBefore.me.cash-100+crashRecord.payout);assert(await verifyCasinoRound(crashRecord));await click('[data-action=casinoBack]');
  checks.push('A lost live-Crash start survives reload, follows the server clock and recovers or cashes out the original reserved round exactly once');
  await S('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
  for(const g of CASINO_GAMES.filter(g=>g.id!=='crash')){

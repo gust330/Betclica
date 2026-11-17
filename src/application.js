@@ -103,10 +103,11 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
  if(url.pathname.startsWith('/api/')){
   if(req.method==='GET'&&url.pathname==='/api/bootstrap')return json(res,200,{account:session?{...publicUser(state.users.find(u=>u.id===session.user)),demo:!!session.demo}:null,groups:session?myGroups(session):[],config:config()});
   if(req.method==='GET'&&url.pathname==='/api/casino/round'){
-   requireSession(session);const group=url.searchParams.get('group'),snapshot=getSnapshot(session,group),g=state.groups.find(g=>g.id===group),id=url.searchParams.get('id');
+   requireSession(session);const group=url.searchParams.get('group'),g=state.groups.find(g=>g.id===group),id=url.searchParams.get('id');
+   if(!g||!!g.demo!==!!session.demo||!g.members.includes(session.user))throw new Error('Liga não encontrada.');
    const round=[...(state.casinoRounds||[]),...(g.history||[]).flatMap(h=>h.casinoRounds||[])].find(r=>r.id===id&&r.group===group&&r.user===session.user);
    if(!round)return json(res,404,{error:'Ronda não encontrada.'});
-   return json(res,200,{round:publicCasinoRound(round),...url.searchParams.get('live')==='1'&&round.status==='running'?{}:{state:snapshot}});
+   return json(res,200,{round:publicCasinoRound(round),...url.searchParams.get('live')==='1'&&round.status==='running'?{}:{state:getSnapshot(session,group)}});
   }
   if(req.method==='GET'&&url.pathname==='/api/account/export'){requireSession(session);res.setHeader('Content-Disposition','attachment; filename="betclica-dados.json"');return json(res,200,accountData(state,session.user));}
   if(req.method==='GET'&&url.pathname==='/api/state'){requireSession(session);if(url.searchParams.get('passive')!=='1'&&configured&&Date.now()-(state.feed.attempt||0)>=720000){if(defer)defer(syncFeed());else{await syncFeed();state=await store.read();}}const group=url.searchParams.get('group')||myGroups(session)[0]?.id;if(state.events.some(e=>needsResultExpiry(e)))await mutate(s=>expireUnresolved(s));if(state.challenges.some(c=>c.status==='open'&&(state.events.find(e=>e.id===c.event)?.start<=Date.now()||state.groups.find(g=>g.id===c.group)?.end<=Date.now())))await mutate(s=>expireChallenges(s));return json(res,200,getSnapshot(session,group));}

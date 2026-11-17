@@ -1,9 +1,16 @@
-import {CRASH_CLOCK_MS} from './crash-rules.js';
+import {CRASH_CLOCK_MS,CRASH_MAX,crashTime,crashMultiplier} from './crash-rules.js';
 // Game motion explains a settled draw. It never selects or changes an outcome.
-export function crashScene(startedAt,now,value,version=3){
+export function crashContinuation(record,elapsed=0){
+  const endAt=crashTime(record.startedAt,Math.min(record.outcome.point,CRASH_MAX),record.version);
+  const now=Math.min(endAt,record.finishedAt+Math.max(0,elapsed)),done=now>=endAt;
+  return {now,done,crashed:done&&record.outcome.point<=CRASH_MAX,value:crashMultiplier(record.startedAt,now,record.version)};
+}
+export function crashScene(startedAt,now,value,version=3,markedAt){
   const elapsed=Math.max(0,now-startedAt),width=Math.max(8000,elapsed*1.15),ceiling=Math.max(2,value/100*1.3),baseline=version===3?0:1;
-  const points=Array.from({length:25},(_,i)=>{const t=elapsed*i/24;return [24+270*t/width,173-147*(Math.exp(t/CRASH_CLOCK_MS)-1)/(ceiling-baseline)];});
-  return {path:points.map(([x,y],i)=>(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)).join(' '),x:points.at(-1)[0],y:points.at(-1)[1]};
+  const point=t=>[24+270*t/width,173-147*(Math.exp(t/CRASH_CLOCK_MS)-1)/(ceiling-baseline)];
+  const points=Array.from({length:25},(_,i)=>point(elapsed*i/24));
+  const cashout=markedAt!==undefined&&markedAt<=now?point(Math.max(0,markedAt-startedAt)):null;
+  return {path:points.map(([x,y],i)=>(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)).join(' '),x:points.at(-1)[0],y:points.at(-1)[1],cashout};
 }
 export const casinoMotionDuration = id => ({plinko:2000,slots:2000,roulette:2600,wheel:2200,coin:1700,dice:1500,keno:2100,sicbo:1700})[id] || 0;
 export function casinoSymbol(n,x=0,y=0,size=40) {
