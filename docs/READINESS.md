@@ -1,5 +1,7 @@
 # Public readiness evidence matrix
 
+> **Scope update 2026-11-16:** Tennis has been removed at the user's request. The native adapter, entry preflight, UI and activation settings are removed; no tennis requests run. Historical evidence below is retained as a dated checkpoint, not current scope or a launch requirement. See [HANDOFF.md](HANDOFF.md) for removal verification and publication status.
+
 > **Resumed2026-11-14.** Native ATP/WTA integration is implemented and fixture/public-schema verified. Latest completed checks:126 backend/CLI,3 existing Postgres checks plus9 final tennis Postgres cases. 37 Chrome workflows pass with zero runtime errors; independent tennis review is complete and its cadence finding is fixed/rechecked; see [HANDOFF.md](HANDOFF.md). Application release `1c764c8` is deployed; live static assets match reviewed source.
 
 

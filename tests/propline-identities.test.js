@@ -114,6 +114,7 @@ test('player discovery stays bounded and cannot spend the reserved result budget
 });
 
 test('negative player lookups expire, cached positives survive and UTC rollover resets usage',async t=>{
+ t.mock.method(Date,'now',()=>Date.parse(day()+'T12:00:00Z'));
  const source=odds(),usage={};let calls=mockProvider(t,source,usage,{players:directory([])});
  await fetchPropLine(config,usage);const key=league+':fabio player';assert.equal(usage.propline.playerIds[key].id,null);
  usage.propline.playerIds[key].at-=3600001;usage.propline.quoteAt={};calls=mockProvider(t,source,usage);assert.equal((await fetchPropLine(config,usage)).marketCoverage.leagues[0].available.players,1);assert.equal(calls.filter(u=>u.includes('/players?')).length,1);

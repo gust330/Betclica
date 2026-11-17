@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import {prepareCasino,resolveCasinoRound,publicCasinoRound,casinoSnapshot} from './casino.js';
 import { payoutCents } from '../public/money.js';
-import {selectionLabel,normalizeResult,legOutcome,resultConflicts,quoteUpdatedAt} from '../public/markets.js';
+import {selectionLabel,normalizeResult,legOutcome,resultConflicts,quoteUpdatedAt,supportsBetting} from '../public/markets.js';
 import {proposeCorrection,proposePromotion,governanceVote} from './governance.js';
 import {accountForId,activeMembers,transferHost} from './accounts.js';
 
@@ -16,9 +17,7 @@ export function createDemo(now = Date.now()) {
     ['e2','football','Premier League','Arsenal','Chelsea',1.82,3.80,4.20,'ARS','CHE','coral','blue',3],
     ['e3','football','La Liga','Real Madrid','Barcelona',2.10,3.60,3.10,'RMA','BAR','silver','blue',5],
     ['e4','basketball','NBA','Boston Celtics','LA Lakers',1.72,null,2.20,'BOS','LAL','mint','gold',7],
-    ['e5','tennis','ATP · Demonstração','Carlos Alcaraz','Jannik Sinner',1.90,null,1.90,'CA','JS','lime','coral',4],
     ['e6','basketball','EuroLeague','Real Madrid','Olympiacos',1.65,null,2.35,'RMA','OLY','silver','coral',6],
-    ['e7','tennis','WTA · Demonstração','Iga Świątek','Aryna Sabalenka',1.78,null,2.05,'IS','AS','mint','rose',9],
     ['e8','football','Liga Portugal','Sporting CP','SC Braga',1.68,3.90,4.80,'SCP','SCB','mint','coral',26],
   ].map(([id,sport,league,home,away,h,d,a,homeCode,awayCode,homeColor,awayColor,hours])=>({id,sport,league,home,away,homeCode,awayCode,homeColor,awayColor,start:now+hours*3600000,outcomes:{home:h,...d?{draw:d}:{},away:a},result:null,demo:true,updated:now}));
   const wallets=Object.fromEntries(groups.map(g=>[g.id,Object.fromEntries(g.members.map(u=>[u,{cash:100000,grants:0,rescues:0}]))]));
@@ -35,8 +34,8 @@ function member(s,user,group) {
 }
 function active(g) { fail(!g.closed && Date.now()<g.end,'A época terminou. As apostas pendentes serão liquidadas.'); }
 function eventFor(s,e) { const event=s.events.find(x=>x.id===e); fail(event,'Jogo não encontrado.'); return event; }
-function openEvent(s,e,outcome) { const event=eventFor(s,e);if(event.provider==='kalshi')fail(event.preflightAt&&Date.now()-event.preflightAt<30000&&event.start>Date.now()+60000,'Confirma o estado e as odds de ténis antes da entrada.');fail(!event.settlementDeadline||(event.start<event.settlementDeadline&&Date.now()<event.settlementDeadline),'Encontro adiado para além do prazo de liquidação. Entradas suspensas.'); fail(!event.result && event.start>Date.now(),'Este jogo já não aceita apostas.'); fail(event.demo || Date.now()-quoteUpdatedAt(event,outcome)<15*60000,'Odds desatualizadas. Aguarda a atualização.'); return event; }
-function pick(s,leg) { const e=openEvent(s,leg.event,leg.outcome); fail(Object.hasOwn(e.outcomes,leg.outcome),'Resultado inválido.');if(leg.odds!==undefined&&leg.odds!==e.outcomes[leg.outcome])throw Object.assign(new Error('As odds mudaram. Remove a seleção e volta a escolhê-la.'),{status:409,reason:'odds_changed',retryable:false}); return {...leg,odds:e.outcomes[leg.outcome],label:`${e.home} × ${e.away}`,selection:selectionLabel(e,leg.outcome),deadline:e.demo?null:e.settlementDeadline||e.start+48*3600000,market:e.marketInfo?.[leg.outcome]?structuredClone(e.marketInfo[leg.outcome]):null,...e.provider==='kalshi'?{source:'Kalshi',tennisRule:e.tennisRule,contract:structuredClone(e.contracts[leg.outcome])}: {}}; }
+function openEvent(s,e,outcome) { const event=eventFor(s,e);fail(supportsBetting(event),'Este desporto já não aceita novas entradas.');fail(!event.settlementDeadline||(event.start<event.settlementDeadline&&Date.now()<event.settlementDeadline),'Encontro adiado para além do prazo de liquidação. Entradas suspensas.'); fail(!event.result && event.start>Date.now(),'Este jogo já não aceita apostas.'); fail(event.demo || Date.now()-quoteUpdatedAt(event,outcome)<15*60000,'Odds desatualizadas. Aguarda a atualização.'); return event; }
+function pick(s,leg) { const e=openEvent(s,leg.event,leg.outcome); fail(Object.hasOwn(e.outcomes,leg.outcome),'Resultado inválido.');if(leg.odds!==undefined&&leg.odds!==e.outcomes[leg.outcome])throw Object.assign(new Error('As odds mudaram. Remove a seleção e volta a escolhê-la.'),{status:409,reason:'odds_changed',retryable:false}); return {...leg,odds:e.outcomes[leg.outcome],label:`${e.home} × ${e.away}`,selection:selectionLabel(e,leg.outcome),deadline:e.demo?null:e.settlementDeadline||e.start+48*3600000,market:e.marketInfo?.[leg.outcome]?structuredClone(e.marketInfo[leg.outcome]):null}; }
 function cash(s,user,group,amount,kind,label) { const w=s.wallets[group][user]; fail(Number.isSafeInteger(amount)&&Number.isSafeInteger(w.cash+amount),'Montante inválido.'); fail(amount>=0||w.cash+amount>=0,'Saldo insuficiente.'); w.cash+=amount; s.ledger.push({id:id(),group,user,amount,kind,label,at:Date.now()}); }
 function markDeadline(s,event){const e=eventFor(s,event);if(!e.demo)e.settlementDeadline??=e.start+48*3600000;}
 function stakeValid(stake) { fail(Number.isSafeInteger(stake)&&stake>0&&stake<=100000000,'Introduz um valor válido, em cêntimos inteiros.'); }
@@ -49,7 +48,8 @@ function modeProfit(s,user,group){
  const sportsbook=s.bets.filter(b=>b.group===group&&b.user===user&&b.status!=='pending').reduce((a,b)=>a+(b.payout||0)-b.stake,0);
  const friends=s.challenges.filter(c=>c.group===group&&c.status==='settled'&&(c.user===user||c.opponent===user)).reduce((a,c)=>a+(c.winner===user?c.stake:-c.stake),0);
  const pools=s.pools.filter(p=>p.group===group&&p.status==='settled').reduce((a,p)=>a+(p.payments?.[user]||0)-p.entries.filter(e=>e.user===user).reduce((n,e)=>n+e.stake,0),0);
- return {sportsbook,friends,pools};
+ const casino=(s.casinoRounds||[]).filter(r=>r.group===group&&r.user===user&&r.status==='settled').reduce((sum,r)=>sum+r.payout-r.stake,0);
+ return {sportsbook,friends,pools,casino};
 }
 function pageRows(rows,before,reverse=false){
   const end=before===undefined||before===null?rows.length:rows.findIndex(row=>row.id===before);
@@ -73,7 +73,7 @@ export function ledgerPage(s,user,group,before){
 }
 export function seasonHistory(s,user,group,season){
   const g=member(s,user,group);fail(Number.isSafeInteger(season)&&season>0,'Época inválida.');
-  const history=(g.history||[]).find(h=>h.season===season);fail(history,'Época não encontrada.');return {...history,bets:history.bets.filter(b=>b.user===user),ledger:history.ledger.filter(l=>l.user===user)};
+  const history=(g.history||[]).find(h=>h.season===season);fail(history,'Época não encontrada.');return {...history,bets:history.bets.filter(b=>b.user===user),ledger:history.ledger.filter(l=>l.user===user),casinoRounds:(history.casinoRounds||[]).filter(r=>r.user===user).map(publicCasinoRound)};
 }
 function visiblePool(s,p,user){
   const events=p.events.map(id=>eventFor(s,id)),revealAt=Math.min(...events.map(e=>e.start));
@@ -93,14 +93,26 @@ export function snapshot(s,user,group) {
   const recent=Object.fromEntries(Object.entries(pages).map(([type,page])=>{const current=s[type].filter(row=>row.group===group&&(type!=='bets'||row.user===user)&&(type==='bets'?row.status==='pending':type==='challenges'?['open','matched'].includes(row.status):row.status==='open'));return [type,[...current,...page.records.slice().reverse()]];}));
   const history=(g.history||[]).map(({season,name,start,end,bankroll,ranking})=>({season,name,start,end,bankroll,ranking}));
   const chatAuthors=new Set(s.messages.filter(m=>m.group===group).map(m=>m.user));
-  return {user,group:{...g,members:activeMembers(s,g),history,invite:g.host===user?g.invite:undefined},groups:s.groups.filter(g=>g.members.includes(user)).map(g=>({id:g.id,name:g.name,members:activeMembers(s,g),host:g.host,season:g.season,demo:g.demo})),users:s.users.filter(u=>g.members.includes(u.id)||u.deletedAt&&chatAuthors.has(u.id)).map(visibleUser),awards:(s.awards||[]).filter(a=>a.group===group),me:ranking.find(u=>u.id===user),ranking,events:s.events.filter(e=>Boolean(e.demo)===Boolean(g.demo)), bets:recent.bets,challenges:recent.challenges,pools:recent.pools.map(p=>visiblePool(s,p,user)),activityPages:Object.fromEntries(Object.entries(pages).map(([type,page])=>[type,page.activityPage])),...messagePage(s,user,group),...ledgerPage(s,user,group),votes:s.votes.filter(v=>v.group===group),promotion:promotionFor(g),boostUsed:s.boosts.includes(promotionKey(g,user)),feed:s.feed};
+  return {user,group:{...g,members:activeMembers(s,g),history,invite:g.host===user?g.invite:undefined},groups:s.groups.filter(g=>g.members.includes(user)).map(g=>({id:g.id,name:g.name,members:activeMembers(s,g),host:g.host,season:g.season,demo:g.demo})),users:s.users.filter(u=>g.members.includes(u.id)||u.deletedAt&&chatAuthors.has(u.id)).map(visibleUser),awards:(s.awards||[]).filter(a=>a.group===group),me:ranking.find(u=>u.id===user),ranking,events:s.events.filter(e=>Boolean(e.demo)===Boolean(g.demo)), casino:casinoSnapshot(s,user,g),bets:recent.bets,challenges:recent.challenges,pools:recent.pools.map(p=>visiblePool(s,p,user)),activityPages:Object.fromEntries(Object.entries(pages).map(([type,page])=>[type,page.activityPage])),...messagePage(s,user,group),...ledgerPage(s,user,group),votes:s.votes.filter(v=>v.group===group),promotion:promotionFor(g),boostUsed:s.boosts.includes(promotionKey(g,user)),feed:s.feed};
 }
 export function execute(s,user,c) {
   const g=member(s,user,c.group); const group=c.group;
-  if(['bet','challenge','accept','pool','enter','rescue'].includes(c.type)) active(g);
+  if(['bet','challenge','accept','pool','enter','rescue','casinoPrepare','casinoPlay'].includes(c.type)) active(g);
   fail((c.legs===undefined||Array.isArray(c.legs))&&(c.events===undefined||Array.isArray(c.events)),'Seleções inválidas.');
   const requested=[...(c.legs||[]).map(l=>l.event),...(c.events||[]),...(c.event?[c.event]:[])];
   for(const event of requested) fail(Boolean(eventFor(s,event).demo)===Boolean(g.demo),'Este jogo não pertence ao modo da liga.');
+  if(c.type==='casinoPrepare')return prepareCasino(s,user,g);
+  if(c.type==='casinoPlay'){
+    stakeValid(c.stake);fail(c.stake<=s.wallets[group][user].cash,'Saldo insuficiente.');
+    // Reject an unsafe balance before drawing, independently of win or loss.
+    // The public catalogue's maximum selectable return is Crash at 100x.
+    fail(Number.isSafeInteger(s.wallets[group][user].cash-c.stake+c.stake*100),'Saldo fora do limite suportado.');
+    const {round,record}=resolveCasinoRound(s,user,g,c);
+    fail(Number.isSafeInteger(s.wallets[group][user].cash-c.stake+record.payout),'Saldo fora do limite suportado.');
+    cash(s,user,group,-c.stake,'casino-stake','Casino · '+record.game);
+    if(record.payout)cash(s,user,group,record.payout,'casino-payout','Casino · '+record.game);
+    Object.assign(round,record);prepareCasino(s,user,g);return publicCasinoRound(round);
+  }
   if(c.type==='bet') {
     stakeValid(c.stake); fail(Array.isArray(c.legs)&&c.legs.length>0&&c.legs.length<=10,'Seleciona entre 1 e 10 jogos.');
     fail(new Set(c.legs.map(l=>l.event)).size===c.legs.length,'Uma seleção por jogo nas múltiplas.');
@@ -200,7 +212,7 @@ export function settle(s,eventId,input){
 }
 export function recalculateGroup(s,group){
   const g=s.groups.find(g=>g.id===group);const before=Object.fromEntries(g.members.map(u=>[u,s.wallets[group][u].cash]));
-  for(const u of g.members){const w=s.wallets[group][u];w.cash=g.bankroll+w.grants+s.ledger.filter(l=>l.group===group&&l.user===u&&l.kind==='demo-history').reduce((a,l)=>a+l.amount,0);}
+  for(const u of g.members){const w=s.wallets[group][u];w.cash=g.bankroll+w.grants+s.ledger.filter(l=>l.group===group&&l.user===u&&l.kind==='demo-history').reduce((a,l)=>a+l.amount,0)+(s.casinoRounds||[]).filter(r=>r.group===group&&r.user===u&&r.status==='settled').reduce((sum,r)=>sum+r.payout-r.stake,0);}
   // Rebuild only the affected league from immutable entries, then append one adjustment per wallet.
   const other={bets:s.bets.filter(b=>b.group!==group),challenges:s.challenges.filter(b=>b.group!==group),pools:s.pools.filter(b=>b.group!==group)};
   const ledgerLength=s.ledger.length;

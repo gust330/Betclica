@@ -101,7 +101,6 @@ button[aria-busy=true]{cursor:progress}
 .data-use{font-size:13px;line-height:1.7}.data-use h3{margin:24px 0 8px}.data-use h3:first-child{margin-top:0}.data-use p+p{margin-top:12px}.danger-button{color:var(--coral);border-color:var(--coral)}
 @media(max-width:720px),(max-width:1024px) and (max-height:600px){.more-markets{display:grid;width:44px;min-width:44px;min-height:44px}.ranking-profit strong{white-space:normal}.group-button{flex:1}.feature-top{align-items:flex-start}}
 
-.tennis-rules{line-height:1.7;overflow-wrap:anywhere}.tennis-rules h3{font-size:13px;margin:12px 0 6px}.tennis-rules p+p{margin-top:8px}
 
 /* Real crests share fixed, uncropped boxes; missing artwork keeps a sport icon. */
 .team-crest { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; }

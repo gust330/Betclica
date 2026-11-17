@@ -214,7 +214,7 @@ test('each quote keeps its own freshness and withdrawal closes every selection',
  assert.equal(event.updated,Date.parse(old),'Keep the conservative legacy timestamp for older handlers');
  execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'home',odds:2}]});
  assert.throws(()=>execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'btts:yes',odds:2}]}),/desatualizadas/);
- const winner=marketContent(event,[],'result'),goals=marketContent(event,[],'goals');assert(!winner.includes('disabled'));assert(goals.includes('disabled'));
+ const winner=marketContent(event,[],'result'),goals=marketContent(event,[],'goals');assert(!winner.includes('disabled'));assert(!goals.includes('disabled'));assert(goals.includes('confirmação automática antes de apostar'));
  mergeFeed(s,{events:[],results:[],coverage:['football'],invalidated:[event.id]});assert.throws(()=>execute(s,'u1',{type:'bet',group:group.id,stake:1000,legs:[{event:event.id,outcome:'home',odds:2}]}),/desatualizadas/);
  const invalid=normalizePropLine([row],[],'soccer_epl').events[0];invalid.quoteUpdated.home=Date.now()+120000;assert.throws(()=>normalizeFeed({events:[invalid],results:[],coverage:['football']}),/cotação/);
  row.bookmakers[0].markets[0].last_update=old;row.bookmakers[0].markets[1].last_update=stamp;mergeFeed(s,normalizeFeed(normalizePropLine([row],[],'soccer_epl')));

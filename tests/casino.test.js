@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,randomUUID} from 'node:crypto';
+import {CASINO_GAMES,resolveCasino,casinoPayout,uniformInteger,casinoSettings,PLINKO_PAY,SLOT_PAY,CRASH_TARGETS} from '../public/casino-rules.js';
+import {verifyCasinoRound} from '../public/casino-verify.js';
+import {createDemo,execute,snapshot,recalculateGroup} from '../src/engine.js';
+import {upgradeState,startNextSeason,createGroup} from '../src/leagues.js';
+import {accountData,removeAccount} from '../src/accounts.js';
+import {executeOnce} from '../src/operations.js';
+import {casinoRandom} from '../src/casino.js';
+const fresh=()=>upgradeState(createDemo());
+const play=(s,game='coin',user='u1',group='g1')=>{const prepared=execute(s,user,{type:'casinoPrepare',group});return execute(s,user,{type:'casinoPlay',group,round:prepared.id,commitment:prepared.commitment,clientSeed:'ab'.repeat(32),stake:100,game,settings:casinoSettings(game)});};
+
+test('all nine public game tables have exactly zero house edge before cent rounding',()=>{
+ assert.equal(CASINO_GAMES.length,9);
+ let slots=0;for(let a=0;a<5;a++)for(let b=0;b<5;b++)for(let c=0;c<5;c++){const values=[a,b,c];const r=resolveCasino('slots',{},()=>values.shift());slots+=r.num/r.den;}assert.equal(slots,125);
+ let plinko=0;for(let bits=0;bits<256;bits++){let i=0;const r=resolveCasino('plinko',{},()=>bits>>i++&1);plinko+=r.num;}assert.equal(plinko,25600);
+ for(const bet of ['red','black','even','odd','number']){let total=0;for(let number=0;number<37;number++){const r=resolveCasino('roulette',bet==='number'?{bet,number:7}:{bet},()=>number);total+=r.num/r.den;}assert(Math.abs(total-37)<1e-10);}
+ let wheel=0;for(let n=0;n<12;n++)wheel+=resolveCasino('wheel',{},()=>n).num;assert.equal(wheel,12);
+ for(const threshold of [10,25,50,75,90]){let total=0;for(let n=0;n<10000;n++)total+=resolveCasino('dice',{threshold},()=>n).num;assert.equal(total,10000*threshold);}
+ for(const target of CRASH_TARGETS)assert.equal(Math.floor(100000000/target)*target,100000000);
+ for(const bet of ['low','high','triple']){let total=0;for(let a=0;a<6;a++)for(let b=0;b<6;b++)for(let c=0;c<6;c++){const v=[a,b,c];total+=resolveCasino('sicbo',{bet},()=>v.shift()).num;}assert.equal(total,216);}
+ // Keno: C(20,5)=15504; exactly two matches: 3*C(17,3)=2040;
+ // exactly three: C(17,2)=136. All unordered draws are equiprobable.
+ assert.equal(2040*4+136*54,15504);assert.equal(resolveCasino('coin',{side:'heads'},()=>0).num+resolveCasino('coin',{side:'heads'},()=>1).num,2);
+ assert.equal(casinoPayout(101,{num:37,den:18}),207);assert.deepEqual(PLINKO_PAY,[810,300,150,75,34,75,150,300,810]);assert.equal(SLOT_PAY[4],40);
+});
+
+test('unbiased integer rejection and settings reject invalid or hidden controls',()=>{
+ const words=[4294967295,4294967290,8];assert.equal(uniformInteger(()=>words.shift(),10),8);assert.equal(words.length,0);
+ for(const p of [{target:1},{target:10001},{target:200,rig:true}])assert.throws(()=>casinoSettings('crash',p));
+ assert.throws(()=>casinoSettings('keno',{picks:[1,1,2]}));assert.throws(()=>casinoSettings('keno',{picks:[0,1,2]}));assert.throws(()=>casinoSettings('roulette',{bet:'red',number:7}));assert.throws(()=>casinoSettings('slots',{chance:1}));assert.throws(()=>casinoPayout(0,{num:2,den:1}));
+});
+
+test('HMAC stream matches an independent Python hashlib/hmac test vector across cursor blocks',()=>{
+ const rng=casinoRandom('00'.repeat(32),'00000000-0000-4000-8000-000000000000','11'.repeat(32));
+ assert.deepEqual(Array.from({length:12},()=>rng(1000000)),[501903,609138,281622,707851,322716,761267,840640,842469,388605,934186,117385,492999]);
+});
+
+test('commitment is fixed before fresh client entropy and all nine games independently verify',async()=>{
+ const s=fresh();for(const g of CASINO_GAMES){
+  const prepared=execute(s,'u1',{type:'casinoPrepare',group:'g1'});assert(!('serverSeed'in prepared));assert.equal(execute(s,'u1',{type:'casinoPrepare',group:'g1'}).id,prepared.id);
+  const record=play(s,g.id);assert.equal(record.commitment,prepared.commitment);assert.equal(createHash('sha256').update(record.serverSeed).digest('hex'),prepared.commitment);assert(await verifyCasinoRound(record,prepared.commitment));
+  assert(!await verifyCasinoRound({...record,payout:record.payout+1}));assert(!await verifyCasinoRound({...record,clientSeed:'invalid'}));assert(!await verifyCasinoRound({...record,serverSeed:'00'.repeat(32)}));
+  assert(!await verifyCasinoRound(record,prepared.commitment,{round:record.id,clientSeed:'cd'.repeat(32),game:record.game,stake:record.stake,settings:record.settings}));
+  assert(snapshot(s,'u1','g1').casino.active.id!==record.id);
+ }
+});
+
+test('casino settles in the existing wallet/rank and replays exactly once',()=>{
+ const s=fresh(),round=execute(s,'u1',{type:'casinoPrepare',group:'g1'}),command={type:'casinoPlay',group:'g1',game:'coin',round:round.id,commitment:round.commitment,clientSeed:'00'.repeat(32),stake:250,settings:{side:'heads'},operation:{id:randomUUID(),createdAt:Date.now()}};
+ const accepted=executeOnce(s,'u1',command,()=>execute(s,'u1',command)),cash=100000-250+accepted.payout,ledger=s.ledger.length;
+ assert.equal(s.wallets.g1.u1.cash,cash);assert.equal(s.wallets.g2.u1.cash,100000);assert.deepEqual(executeOnce(s,'u1',command,()=>{throw new Error('must not execute');}),accepted);assert.equal(s.ledger.length,ledger);
+ const me=snapshot(s,'u1','g1').me;assert.equal(me.profit,accepted.payout-250);assert.equal(me.byMode.casino,me.profit);assert.equal(me.reserved,0);
+ assert.throws(()=>execute(s,'u1',{...command,operation:undefined}));assert.equal(s.wallets.g1.u1.cash,cash);
+ const before=structuredClone(s.wallets);recalculateGroup(s,'g1');assert.deepEqual(s.wallets,before,'Sports corrections must preserve immutable casino results');
+});
+
+test('forged commitments, outsiders, old seasons, bad stakes and expired rounds never debit',()=>{
+ const s=fresh(),round=execute(s,'u1',{type:'casinoPrepare',group:'g1'}),base={type:'casinoPlay',group:'g1',game:'coin',round:round.id,commitment:round.commitment,clientSeed:'ab'.repeat(32),stake:100,settings:{side:'heads'}};
+ for(const change of [{commitment:'00'.repeat(32)},{clientSeed:'x'},{stake:100001},{stake:-1},{settings:{rig:1}},{group:'g2'}]){assert.throws(()=>execute(s,'u1',{...base,...change}));assert.equal(s.wallets.g1.u1.cash,100000);}
+ assert.throws(()=>execute(s,'u2',base));s.casinoRounds[0].expiresAt=Date.now()-1;assert.throws(()=>execute(s,'u1',base));assert.equal(s.wallets.g1.u1.cash,100000);
+ s.groups[0].end=Date.now()-1;assert.throws(()=>execute(s,'u1',{type:'casinoPrepare',group:'g1'}));
+});
+
+test('public snapshots, exports and season archives never expose future server seeds or another player history',()=>{
+ const s=fresh(),a=play(s),b=play(s,'slots','u2'),raw=s.casinoRounds.find(r=>r.status==='prepared'&&r.user==='u1').serverSeed;
+ const snap=snapshot(s,'u1','g1');assert.equal(snap.casino.rounds.length,1);assert.equal(snap.casino.rounds[0].id,a.id);assert(!JSON.stringify(snap).includes(raw));assert(!snap.casino.rounds.some(r=>r.id===b.id));
+ assert(!JSON.stringify(accountData(s,'u1')).includes(raw));
+ s.groups[0].end=Date.now()-1;startNextSeason(s,'u1','g1',{name:'Next',bankroll:100000,days:30,rescueAmount:0,rescueCount:0,rescueThreshold:0});
+ assert.equal(s.groups[0].history[0].casinoRounds.filter(r=>r.status==='settled').length,2);assert.equal(s.wallets.g1.u1.cash,100000);assert.equal(snapshot(s,'u1','g1').me.byMode.casino,0);assert.equal(s.casinoRounds.filter(r=>r.group==='g1').length,0);
+ assert.equal(accountData(s,'u1').groups[0].history[0].casinoRounds.filter(r=>r.status==='settled').length,1);
+ removeAccount(s,'u2','ELIMINAR');assert.equal(s.users.find(u=>u.id==='u2').name,'Conta eliminada');assert(s.groups[0].history[0].casinoRounds.some(r=>r.id===b.id));
+});

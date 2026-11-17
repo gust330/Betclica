@@ -6,7 +6,7 @@ Readiness application release `1c764c8` is deployed from the reviewed `polish/pu
 
 ## 1. Verify production configuration
 
-Existing Google, football/basketball and database configuration is already present: preserve it and validate behavior below instead of repeating setup. The public support contact is configured as `gustvo.dev@gmail.com` in the version-controlled Vercel function environment. To change it, update `vercel.json` and redeploy (or deliberately move it to Project Settings and remove the file value). It is a public contact, not a secret. The remaining source action is obtaining written permission covering Kalshi third-party data use before enabling the agreed native tennis coverage. Its published Developer Agreement limits use to a member's own trading and requires prior written authorization for sharing API content. **Keep `KALSHI_TENNIS=0` until this is resolved**; merely reviewing terms or toggling configuration does not establish permitted use. [TENNIS.md](TENNIS.md#data-use-permission-is-a-release-blocker) includes the official sources and a request the operator can send. No new Kalshi key is needed.
+Existing Google, football/basketball and database configuration is already present: preserve it and validate behavior below instead of repeating setup. The public support contact is configured as `gustvo.dev@gmail.com` in the version-controlled Vercel function environment. To change it, update `vercel.json` and redeploy (or deliberately move it to Project Settings and remove the file value). It is a public contact, not a secret. Tennis is removed from the product; former native settings are ignored. No tennis-provider setup or permission action is required.
 
 In the existing Vercel project's **Settings → Environment Variables**, check Production:
 
@@ -22,7 +22,6 @@ In the existing Vercel project's **Settings → Environment Variables**, check P
 | `PROPLINE_SPORTS` | `soccer_portugal_primeira_liga,soccer_uefa_champions_league,basketball_nba` as an initial selection |
 | `PROPLINE_BOOKMAKER` | `betclic_pt`, only if your account supplies this bookmaker |
 | `PROPLINE_DAILY_BUDGET` | `900`, or a smaller deliberate budget |
-| `KALSHI_TENNIS` | Keep `0` until written authorization covers third-party display/caching/derived odds/results; then enable `1` for acceptance. See [permission blocker](TENNIS.md#data-use-permission-is-a-release-blocker) |
 | `KALSHI_DAILY_BUDGET` | `5000` internal cap; preserve the result reserve and obey public-source backoff |
 | `SUPPORT_EMAIL` | `gustvo.dev@gmail.com`, selected by the operator and set in `vercel.json` for this deployment |
 
@@ -62,7 +61,7 @@ Using a real league, open **Ver ligações → Atualizar dados** as the host, al
 5. Before accepting cup extra-time/shootout games, verify that the90-minute score, event IDs and participant IDs match the independent regulation source. The safe failure is a pending result followed by the existing deadline policy, not settlement from the overall qualifier/winner.
 6. Check provider quota usage after a day. Failed quotes, missing finals, backoff and exhausted budgets must remain visible without incorrect payouts.
 
-**Native tennis is implemented; written data-use authorization and deployed acceptance remain.** Only after authorization covers this app, use `KALSHI_TENNIS=1` alongside PropLine; no Kalshi key is needed. Check an upcoming ATP and WTA fixture against native participants/start/YES offers, then a virtual single, mixed accumulator, challenge and pool entry. Changed offers must require review; started/illiquid/unavailable matches must reserve nothing. Keep an accepted ticket until both contracts finalize, comparing its wallet/ledger with the native winner. Check a real withdrawal/walkover/cancellation when available: retirement can follow the contract winner, while scalar/fair-price outcomes refund under Betclica policy. Missing/provisional/contradictory results stay pending until the frozen48-hour deadline. Read the rule notice before confirming. In **Ver ligações**, check the UTC budget/backoff. Public ATP/WTA schema/discovery/preflight and normal finalized pairs were checked on2026-11-14; this does not prove your deployment or a future event. See [TENNIS.md](TENNIS.md).
+Tennis was removed at the user's request on 2026-11-16. No discovery, preflight or result polling remains. Existing ticket history and unresolved-selection deadline refunds remain supported; see [TENNIS.md](TENNIS.md).
 
 ## 4. Schedule refreshes deliberately
 

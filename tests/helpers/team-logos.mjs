@@ -7,7 +7,7 @@ export async function checkTeamLogos({S,ev,wait,checks}){
   assert(await ev(`Array.from(document.querySelectorAll('.team-logo')).every(image=>image.naturalWidth>0&&image.currentSrc.startsWith(location.origin+'/assets/teams/')&&image.alt===''&&image.closest('.team-crest').getAttribute('aria-hidden')==='true')`),'Crests must decode locally and avoid duplicate screen-reader labels');
   assert(await ev(`Array.from(document.querySelectorAll('.team-crest')).every(badge=>badge.textContent.trim()==='')`),'Team badges must no longer contain initials');
   assert.equal(await ev('document.querySelector(".match-card:has([data-event=e6]) .team-logo").getAttribute("src")'),'/assets/teams/basketball-125611.webp','Basketball Madrid must not use the football identity');
-  assert.equal(await ev('document.querySelectorAll(".match-card .team-crest.logo-unavailable").length'),4,'Individual tennis players use sport icons instead of invented team crests');
+  assert.equal(await ev('document.querySelectorAll(".match-card .team-crest.logo-unavailable").length'),0,'Every demonstration team has a real crest');
   checks.push('Featured/fixture football, NBA and EuroLeague crests decode locally without duplicate accessible names or team initials');
 
   const before=await ev(`(()=>{window.brokenTeamLogo=document.querySelector('.team-tile .team-logo');const r=window.brokenTeamLogo.parentElement.getBoundingClientRect();window.brokenTeamLogo.src='/assets/teams/not-found.webp';return {width:r.width,height:r.height};})()`);

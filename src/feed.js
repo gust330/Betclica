@@ -1,18 +1,15 @@
 import {settle} from './engine.js';
-import {normalizeResult,normalizeMarket,filterMarketQuotes,resultConflicts} from '../public/markets.js';
-import {fetchKalshi,sameTennisContract} from './kalshi-feed.js';
+import {normalizeResult,normalizeMarket,filterMarketQuotes,resultConflicts,supportsBetting,BETTING_SPORTS} from '../public/markets.js';
 import {fetchPropLine} from './propline.js';
 import {COMPETITION_NAMES,competitionName} from '../public/competitions.js';
-const SPORTS=['football','basketball','tennis'];
 // Cup scores may include extra time; enable them only through a feed with explicit regulation scores.
 export const ODDS_LEAGUES=['soccer_portugal_primeira_liga','soccer_epl','soccer_spain_la_liga','soccer_germany_bundesliga','soccer_italy_serie_a','soccer_france_ligue_one','basketball_nba','basketball_euroleague'];
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 export function normalizeFeed(raw){
-  assert(Array.isArray(raw.coverage)&&raw.coverage.every(s=>SPORTS.includes(s))&&Array.isArray(raw.events)&&Array.isArray(raw.results),'Formato do fornecedor inválido.');
+  assert(Array.isArray(raw.coverage)&&raw.coverage.every(s=>BETTING_SPORTS.includes(s))&&Array.isArray(raw.events)&&Array.isArray(raw.results),'Formato do fornecedor inválido.');
   assert(raw.events.length<=2000&&raw.results.length<=2000,'Resposta do fornecedor demasiado grande.');
   const seen=new Set();const events=raw.events.map(e=>{
-    assert(typeof e.id==='string'&&/^[A-Za-z0-9:_.-]{1,150}$/.test(e.id)&&!seen.has(e.id)&&SPORTS.includes(e.sport)&&raw.coverage.includes(e.sport),'Identificador ou cobertura inválida.');seen.add(e.id);
-    if(e.sport==='tennis')assert(Object.keys(e.outcomes||{}).every(k=>['home','away'].includes(k)),'O feed de ténis usa apenas vencedor do encontro.');
+    assert(typeof e.id==='string'&&/^[A-Za-z0-9:_.-]{1,150}$/.test(e.id)&&!seen.has(e.id)&&BETTING_SPORTS.includes(e.sport)&&raw.coverage.includes(e.sport),'Identificador ou cobertura inválida.');seen.add(e.id);
     for(const key of ['home','away','league'])assert(typeof e[key]==='string'&&e[key].length>0&&e[key].length<=100,'Equipa ou competição inválida.');
     assert(Number.isSafeInteger(e.start)&&Number.isSafeInteger(e.updated)&&e.updated<=Date.now()+60000,'Data de jogo inválida.');
     assert(e.outcomes&&Object.keys(e.outcomes).length<=100&&['home','away'].every(k=>Object.hasOwn(e.outcomes,k)),'Mercado vencedor em falta.');
@@ -44,8 +41,8 @@ export function normalizeOdds(rows,scores){
   return normalizeFeed({coverage:[...new Set(events.map(e=>e.sport))],events,results});
 }
 export function mergeFeed(s,batch){
-  for(const id of batch.invalidated||[]){const e=s.events.find(e=>e.id===id&&!e.demo);if(e){e.updated=0;e.quoteUpdated={};if(e.provider==='kalshi')e.preflightAt=0;}}
-  for(const e of batch.events){const old=s.events.find(x=>x.id===e.id);assert(!old?.demo,'O fornecedor tentou substituir um jogo de demonstração.');if(old?.provider==='kalshi'&&!sameTennisContract(old,e)){old.updated=0;old.quoteUpdated={};old.preflightAt=0;continue;}if(old){const {result,scores}=old;Object.assign(old,e,{result,scores,...e.provider==='kalshi'?{preflightAt:e.preflightAt||0}:{}});}else s.events.push(e);}
+  for(const id of batch.invalidated||[]){const e=s.events.find(e=>e.id===id&&!e.demo);if(e){e.updated=0;e.quoteUpdated={};}}
+  for(const e of batch.events){assert(supportsBetting(e),'Desporto não suportado.');const old=s.events.find(x=>x.id===e.id);assert(!old?.demo,'O fornecedor tentou substituir um jogo de demonstração.');assert(!old||supportsBetting(old),'O fornecedor tentou substituir um encontro arquivado.');if(old){const {result,scores}=old;Object.assign(old,e,{result,scores});}else s.events.push(e);}
   for(const r of batch.results){
    const e=s.events.find(e=>e.id===r.event&&!e.demo);if(!e)continue;const result=normalizeResult(r,e);
    const scoreRequired=Object.keys(e.marketInfo||{}).length>0||s.bets.some(b=>b.status==='pending'&&b.legs.some(l=>l.event===e.id&&l.market));assert(result.winner==='void'||result.home!==undefined||!scoreRequired,'O fornecedor não enviou o marcador necessário.');
@@ -53,7 +50,7 @@ export function mergeFeed(s,batch){
    if(changed){s.feed.corrections??=[];const signature=JSON.stringify(result);if(!s.feed.corrections.some(x=>x.event===e.id&&x.signature===signature))s.feed.corrections.push({...result,event:e.id,at:Date.now(),signature});}
    else settle(s,e.id,result);
   }
-  Object.assign(s.feed,{configured:true,updated:Date.now(),coverage:[...new Set([...(s.feed.coverage||[]),...batch.coverage])],oddsPaused:!!batch.oddsPaused,error:batch.error||null,...Object.hasOwn(batch,'marketCoverage')?{marketCoverage:batch.marketCoverage}:{}});
+  Object.assign(s.feed,{configured:true,updated:Date.now(),coverage:[...new Set([...(s.feed.coverage||[]),...batch.coverage])].filter(sport=>BETTING_SPORTS.includes(sport)),oddsPaused:!!batch.oddsPaused,error:batch.error||null,...Object.hasOwn(batch,'marketCoverage')?{marketCoverage:batch.marketCoverage}:{}});
 }
 async function readJson(url,headers){const r=await fetch(url,{headers,signal:AbortSignal.timeout(10000)});if(!r.ok)throw new Error('Fornecedor indisponível ou cobertura não suportada.');const text=await r.text();assert(Buffer.byteLength(text)<=3000000,'Resposta demasiado grande.');return JSON.parse(text);}
 function normalizedPropLineBatch(raw,config){
@@ -113,19 +110,5 @@ async function fetchPrimaryBatch(config,usage,pending=[]){
 }
 
 export async function fetchBatch(config,usage,pending=[]){
- const native=pending.filter(e=>e.provider==='kalshi'),primary=pending.filter(e=>e.provider!=='kalshi');
- if(config.proplineFocus)return fetchPrimaryBatch(config,usage,primary);
- if(!config.kalshi&&!native.length)return fetchPrimaryBatch(config,usage,primary);
- const batch={events:[],results:[],coverage:[],invalidated:[],oddsPaused:false},errors=[];
- try{
-  const raw=await fetchKalshi({...config,deadline:Math.min(config.deadline||Infinity,Date.now()+15000)},usage,native),validated=normalizeFeed(raw);
-  batch.events.push(...validated.events.map((e,i)=>({...e,...raw.events[i],marketInfo:{},demo:false,result:null,homeCode:e.homeCode,awayCode:e.awayCode,homeColor:e.homeColor,awayColor:e.awayColor})));
-  batch.results.push(...raw.results);batch.invalidated.push(...raw.invalidated);batch.coverage.push(...raw.coverage);batch.oddsPaused=raw.oddsPaused;if(raw.error)errors.push(raw.error);
- }catch{errors.push('Fonte de ténis indisponível.');}
- if(config.url||config.proplineKey||config.key||primary.length)try{
-  const other=await fetchPrimaryBatch({...config,knownEvents:config.knownEvents?.filter(e=>e.provider!=='kalshi')},usage,primary);
-  for(const key of ['events','results','coverage','invalidated'])batch[key].push(...other[key]||[]);batch.oddsPaused||=other.oddsPaused;if(other.error)errors.push(other.error);
-  if(Object.hasOwn(other,'marketCoverage'))batch.marketCoverage=other.marketCoverage;
- }catch{errors.push('Fornecedor de futebol/basquetebol indisponível.');}
- batch.coverage=[...new Set(batch.coverage)];if(errors.length){batch.error=errors.join(' ');batch.oddsPaused=true;}return batch;
+ return fetchPrimaryBatch({...config,knownEvents:config.knownEvents?.filter(supportsBetting)},usage,pending.filter(supportsBetting));
 }

@@ -1,13 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { snapshot, expireChallenges } from './engine.js';
+import {supportsBetting} from '../public/markets.js';
 import {accountForId,activeMembers} from './accounts.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const token=()=>randomBytes(32).toString('base64url');
 export const publicUser=u=>({id:u.id,name:u.name,initials:u.initials,color:u.color,title:u.title||'',joined:u.joined});
 export function upgradeState(s){
-  s.awards??=[];s.audit??=[];s.version=2;
+  s.awards??=[];s.audit??=[];s.casinoRounds??=[];s.version=2;
   for(const g of s.groups){g.season??=1;g.history??=[];g.results??={};g.inviteExpires??=Date.now()+7*86400000;g.promotion??=g.demo?{id:'welcome',percent:10,cap:2500,expires:g.end}:null;}
-  for(const event of s.events.filter(e=>e.demo&&e.sport!=='tennis')){event.marketInfo??={};const line=event.sport==='football'?2.5:215.5;for(const side of ['over','under']){const key=`total:${side}:${line}`;event.outcomes[key]??=1.9;event.marketInfo[key]??={kind:'total',side,point:line};}}
+  for(const event of s.events.filter(e=>e.demo&&supportsBetting(e))){event.marketInfo??={};const line=event.sport==='football'?2.5:215.5;for(const side of ['over','under']){const key=`total:${side}:${line}`;event.outcomes[key]??=1.9;event.marketInfo[key]??={kind:'total',side,point:line};}}
   for(const event of s.events.filter(e=>e.demo&&e.sport==='football')){
     const examples=[['btts:yes',1.85,{kind:'btts',side:'yes'}],['btts:no',1.95,{kind:'btts',side:'no'}],['double_chance:home_draw',1.42,{kind:'double_chance',side:'home_draw'}],['double_chance:away_draw',1.62,{kind:'double_chance',side:'away_draw'}],['double_chance:home_away',1.35,{kind:'double_chance',side:'home_away'}],['draw_no_bet:home',1.7,{kind:'draw_no_bet',side:'home'}],['draw_no_bet:away',2.05,{kind:'draw_no_bet',side:'away'}],['correct_score:2:1',8.5,{kind:'correct_score',home:2,away:1}]];
     for(const direction of ['under','over'])examples.push([`team_total:home:${direction}:1.5`,1.9,{kind:'team_total',side:'home',direction,point:1.5}]);
@@ -39,10 +40,10 @@ export function startNextSeason(s,user,id,c){
   const g=ownGroup(s,user,id);assert(g.end<=Date.now(),'A época ainda está a decorrer.');rules(c);expireChallenges(s);
   const current=snapshot(s,user,id);assert(current.ranking.every(u=>u.reserved===0)&&!s.bets.some(b=>b.group===id&&b.status==='pending')&&!s.challenges.some(c=>c.group===id&&['open','matched'].includes(c.status))&&!s.pools.some(p=>p.group===id&&p.status==='open'&&p.entries.length),'Existem entradas ou apostas por liquidar.');
   assert(!s.votes.some(v=>v.group===id&&v.kind==='correction'&&v.status==='pending'&&v.expires>Date.now()),'Existe uma correção em votação.');
-  const history={season:g.season,name:g.name,start:g.start,end:g.end,bankroll:g.bankroll,ranking:current.ranking,bets:s.bets.filter(b=>b.group===id),challenges:s.challenges.filter(c=>c.group===id),pools:s.pools.filter(p=>p.group===id),ledger:s.ledger.filter(l=>l.group===id),votes:current.votes,results:g.results};
+  const history={season:g.season,name:g.name,start:g.start,end:g.end,bankroll:g.bankroll,ranking:current.ranking,bets:s.bets.filter(b=>b.group===id),challenges:s.challenges.filter(c=>c.group===id),pools:s.pools.filter(p=>p.group===id),ledger:s.ledger.filter(l=>l.group===id),votes:current.votes,results:g.results,casinoRounds:(s.casinoRounds||[]).filter(r=>r.group===id).map(r=>({...r,...r.status==='prepared'?{status:'expired'}:{}}))};
   g.history.push(history);const top=current.ranking[0]?.profit;
   for(const [index,row] of current.ranking.entries())if(index<3||row.profit===top)s.awards.push({id:randomUUID(),group:id,season:g.season,user:row.id,title:row.profit===top?'Campeão da época':`Top ${index+1}`,profit:row.profit,at:Date.now()});
-  for(const key of ['bets','challenges','pools','ledger','votes'])s[key]=s[key].filter(row=>row.group!==id);
+  for(const key of ['bets','challenges','pools','ledger','votes','casinoRounds'])s[key]=(s[key]||[]).filter(row=>row.group!==id);
   const r=rules(c);Object.assign(g,r,{season:g.season+1,start:Date.now(),end:Date.now()+r.days*86400000,results:{},promotion:null,closed:false});
   g.members=activeMembers(s,g);
   s.wallets[id]=Object.fromEntries(g.members.map(u=>[u,{cash:g.bankroll,grants:0,rescues:0}]));

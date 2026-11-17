@@ -1,7 +1,7 @@
-import {selectionLabel,footballStatLabels,quoteUpdatedAt} from './markets.js';
+import {selectionLabel,footballStatLabels,quoteNeedsRefresh,canSelectQuote} from './markets.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const price=value=>value.toFixed(2).replace('.',',');
-export const marketCategories=event=>[['all','Todos'],['result','Resultado'],['goals',event.sport==='basketball'?'Pontos':'Golos'],['players','Jogadores'],['stats','Estatísticas']].filter(([key])=>event.sport!=='tennis'||['all','result'].includes(key));
+export const marketCategories=event=>[['all','Todos'],['result','Resultado'],['goals',event.sport==='basketball'?'Pontos':'Golos'],['players','Jogadores'],['stats','Estatísticas']];
 function groupFor(event,key){
  const m=event.marketInfo?.[key];
  if(!m)return {id:'winner',category:'result',name:event.sport==='football'?'Resultado · 90 minutos':'Vencedor do encontro'};
@@ -17,8 +17,8 @@ function groups(event){
  return [...groups.values()];
 }
 function oddButton(event,selection,legs,short){
- const {key,value}=selection,selected=legs.some(l=>l.event===event.id&&l.outcome===key),closed=!!event.result||event.start<=Date.now()||!event.demo&&(Date.now()-quoteUpdatedAt(event,key)>=900000||event.settlementDeadline&&(event.start>=event.settlementDeadline||Date.now()>=event.settlementDeadline));
- return `<button class="board-odd ${selected?'selected':''}" data-action="odd" data-event="${esc(event.id)}" data-outcome="${esc(key)}" aria-pressed="${selected}" aria-label="${esc(selectionLabel(event,key))}, odd ${price(value)}" ${closed?'disabled':''}><span>${esc(short||selectionLabel(event,key))}</span><strong>${price(value)}</strong><span class="board-check" aria-hidden="true">✓</span></button>`;
+ const {key,value}=selection,selected=legs.some(l=>l.event===event.id&&l.outcome===key),closed=!canSelectQuote(event,key),cached=quoteNeedsRefresh(event,key);
+ return `<button class="board-odd ${selected?'selected':''}" data-action="odd" data-event="${esc(event.id)}" data-outcome="${esc(key)}" aria-pressed="${selected}" aria-label="${esc(selectionLabel(event,key))}, odd ${price(value)}${cached?', última cotação, confirmação automática antes de apostar':''}" ${closed?'disabled':''}><span>${esc(short||selectionLabel(event,key))}</span><strong>${price(value)}</strong><span class="board-check" aria-hidden="true">✓</span></button>`;
 }
 export function marketContent(event,legs,category='all'){
  const sections=groups(event).filter(g=>category==='all'||g.category===category);

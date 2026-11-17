@@ -30,19 +30,19 @@ The default budget is **450 estimated monthly credits**, not a claim about your 
 
 **Settlement timeout:** after 48 hours from the scheduled start recorded when its first entry is accepted without a result, a real event is voided. This is shown before confirming a ticket and prevents wallet funds being stranded by outages or quota exhaustion. Void accumulator legs become 1.00; challenges refund; pool rules handle void fixtures. Scores arriving after automatic void require independent correction governance. Non-void corrections require a score when totals/handicaps depend on it. A correction can make cash negative if earlier winnings were already spent; the debt remains visible and blocks spending.
 
-## Tennis / other supported competitions through a normalized feed
+## Football and basketball through a normalized feed
 
 Set a trusted `SPORTS_FEED_URL` (HTTPS) and optional bearer `SPORTS_FEED_TOKEN`. This takes precedence over The Odds API. The endpoint must return the full active catalogue plus results for outstanding matches, including cancellations/retirements as `void`. It must guarantee regulation-time football scores. A provider cannot be considered accepted until real payloads and settlement cases are checked.
 
 ```json
 {
-  "coverage": ["football", "basketball", "tennis"],
+  "coverage": ["football", "basketball"],
   "events": [{
     "id": "provider:stable-event-id",
-    "sport": "tennis",
-    "league": "ATP",
-    "home": "Player A",
-    "away": "Player B",
+    "sport": "basketball",
+    "league": "NBA",
+    "home": "Team A",
+    "away": "Team B",
     "start": 1800000000000,
     "updated": 1799999700000,
     "outcomes": {"home": 1.85, "away": 2.1},
@@ -52,9 +52,9 @@ Set a trusted `SPORTS_FEED_URL` (HTTPS) and optional bearer `SPORTS_FEED_TOKEN`.
 }
 ```
 
-Timestamps are integer UTC epoch milliseconds. IDs use letters/digits/colon/underscore/dot/hyphen. Coverage contains only sports for which the endpoint supplies automatic results. Winner is `home`, `away`, `draw` (football only), or `void`. Tennis supports match winner only; retirement/walkover uses `void`. For basketball/football totals and handicaps, an additional outcome key such as `total:over:2.5` has corresponding `marketInfo` `{ "kind": "total", "side": "over", "point": 2.5 }`; a spread uses `{ "kind": "spread", "side": "home", "point": -1.5 }`. Lines must be multiples of 0.5; exact-line pushes refund. Scores must agree with the winner.
+Timestamps are integer UTC epoch milliseconds. IDs use letters/digits/colon/underscore/dot/hyphen. Coverage contains only sports for which the endpoint supplies automatic results. Winner is `home`, `away`, `draw` (football only), or `void`. For basketball/football totals and handicaps, an additional outcome key such as `total:over:2.5` has corresponding `marketInfo` `{ "kind": "total", "side": "over", "point": 2.5 }`; a spread uses `{ "kind": "spread", "side": "home", "point": -1.5 }`. Lines must be multiples of 0.5; exact-line pushes refund. Scores must agree with the winner.
 
-This is an integration contract, not a claim that a free tennis service is connected. The provider, credentials and coverage must be supplied/validated before real tennis betting is available.
+Only football and basketball are accepted. The provider, credentials and coverage must be validated before real betting is available.
 
 ## Hosting
 
@@ -70,6 +70,6 @@ For a new operation, membership and the displayed season are checked against loc
 
 Deploy the matching client/server together and reload open tabs after this protocol update. Old tabs receive an instruction to refresh. No account reset or database migration is needed.
 
-## Native tennis alongside football/basketball
+## Retired sport compatibility
 
-Optional `KALSHI_TENNIS=1` adds public ATP/WTA singles without another key. `KALSHI_DAILY_BUDGET=5000` is an internal cap with a40% result reserve, not a provider limit entitlement. Review [native rules, diagnostics and evidence](TENNIS.md) and complete [launch acceptance](LAUNCH.md) before enabling it for friends. The published Kalshi Developer Agreement limits self-service usage to a member's own trading; this app needs written authorization covering its third-party data use. Keep the native switch off until that permission is established. PropLine/Odds API remain the football/basketball source; their tennis endpoints are not used.
+Tennis was removed on 2026-11-16. Former `KALSHI_TENNIS` and `KALSHI_DAILY_BUDGET` settings are ignored and may be removed from operator environments. No tennis discovery, preflight or result requests run, including for stored tickets. Existing tickets and ledgers remain readable; unresolved real selections follow their existing 48-hour deadline and void/refund once. A mixed ticket keeps supported legs and treats a void leg as 1.00. No database reset or data deletion is needed.

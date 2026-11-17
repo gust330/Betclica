@@ -28,3 +28,7 @@ Local development authorized. No commit, push, publication or service restart au
 
 ## Full implementation follow-through
 The full plan was implemented using the existing stack; see `docs/superpowers/plans/2026-11-12-full-app.md` and `docs/VERIFICATION.md`. Accounts/invitations/seasons, archives/prestige, full markets, promotions/corrections and provider orchestration now exist. Operational credentials and real coverage acceptance remain external prerequisites. The settlement policy defaults to voiding unresolved real matches48h after the original accepted schedule; result-polling has a reserved budget and price/result coverage fails closed. No production publication was requested.
+
+## Casino extension — 2026-11-17
+
+Casino extends this identity with the same shared group, wallet, ranking and navigation. The inline catalogue/game views keep Manrope, Barlow Condensed and the charcoal/lime shell; scoped coral, gold, mint, blue and rose identify games. Original SVG game diagrams, opaque bordered stages and explicit entry/return copy carry the extension. The implemented local values, responsive composition, focus/scroll ownership and result/proof interactions are recorded in [CASINO-DESIGN.md](CASINO-DESIGN.md); `public/style.css` remains the shared primitive source. The approved payout constraint is no house edge and 100% theoretical return before rounding down to cents, with virtual money only. This addition preserves the historical decisions and delivery notes above.

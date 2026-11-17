@@ -1,5 +1,9 @@
+export const BETTING_SPORTS=['football','basketball'];
+export const supportsBetting=event=>BETTING_SPORTS.includes(event?.sport)&&event.provider!=='kalshi';
 export const footballStatLabels={corners:'Cantos',shots:'Remates',shots_on_target:'Remates enquadrados'};
 export const quoteUpdatedAt=(event,key='home')=>event.quoteUpdated?.[key]??event.updated;
+export const quoteNeedsRefresh=(event,key='home',now=Date.now())=>!event.demo&&now-quoteUpdatedAt(event,key)>=900000;
+export const canSelectQuote=(event,key='home',now=Date.now())=>supportsBetting(event)&&!event.result&&event.start>now&&Object.hasOwn(event.outcomes,key)&&(!event.settlementDeadline||event.start<event.settlementDeadline&&now<event.settlementDeadline)&&(event.demo||Number.isSafeInteger(quoteUpdatedAt(event,key))&&quoteUpdatedAt(event,key)>0);
 export function selectionLabel(event,key){
  const m=event.marketInfo?.[key];
  if(m?.kind==='stat_total')return `${footballStatLabels[m.stat]}${m.side==='total'?'':` · ${m.side==='home'?event.home:event.away}`} · ${m.direction==='over'?'Mais':'Menos'} de ${m.point}`;

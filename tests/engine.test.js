@@ -98,7 +98,7 @@ test('season cutoff prevents new betting', () => {
   const s=fresh();s.groups[0].end=Date.now()-1;assert.throws(()=>execute(s,'u1',{type:'bet',group:'g1',stake:1000,legs:[{event:s.events[0].id,outcome:'home'}]}));
 });
 test('half-cent returns round correctly despite binary decimal representation', () => {
-  const s=fresh(),e=s.events.find(e=>e.id==='e7');
+  const s=fresh(),e=s.events.find(e=>e.id==='e4');e.outcomes.away=2.05;
   const b=execute(s,'u1',{type:'bet',group:'g1',stake:30,legs:[{event:e.id,outcome:'away'}]});
   settle(s,e.id,'away');assert.equal(b.payout,62);
 });

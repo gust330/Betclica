@@ -7,7 +7,7 @@ test('provider mapping retains settlement scores and excludes tennis without sco
 });
 test('normalized feed validates odds, coverage and complete result data',()=>{
  assert.throws(()=>normalizeFeed({coverage:['tennis'],events:[{id:'x',sport:'tennis',home:'A',away:'B',league:'ATP',start:Date.now()+100000,outcomes:{home:0}}],results:[]}));
- const b=normalizeFeed({coverage:['tennis'],events:[{id:'x',sport:'tennis',home:'A',away:'B',league:'ATP',start:Date.now()+100000,updated:Date.now(),outcomes:{home:2,away:2}}],results:[]});assert.equal(b.events[0].sport,'tennis');
+ const b=normalizeFeed({coverage:['basketball'],events:[{id:'x',sport:'basketball',home:'A',away:'B',league:'NBA',start:Date.now()+100000,updated:Date.now(),outcomes:{home:2,away:2}}],results:[]});assert.equal(b.events[0].sport,'basketball');
 });
 test('feed merging settles bets and cannot replace locked prices',()=>{
  const s=upgradeState(createDemo());const batch=normalizeFeed({coverage:['football'],events:[{id:'r1',sport:'football',home:'A',away:'B',league:'Liga',start:Date.now()+3600000,updated:Date.now(),outcomes:{home:2,draw:3,away:3}}],results:[]});mergeFeed(s,batch);
@@ -17,7 +17,7 @@ test('same-winner score correction is surfaced instead of silently discarded',()
 test('result reserve remains available after the odds allocation is exhausted',async t=>{
  const {fetchBatch}=await import('../src/feed.js');const calls=[];t.mock.method(globalThis,'fetch',async url=>{calls.push(String(url));return new Response(JSON.stringify([{id:'open',completed:true,home_team:'A',away_team:'B',scores:[{name:'A',score:'100'},{name:'B',score:'90'}]}]),{status:200});});
  const usage={month:new Date().toISOString().slice(0,7),used:270,oddsUsed:270,verified:['basketball_nba'],scoreAt:{}};
- const b=await fetchBatch({key:'test-only',budget:450,leagues:['basketball_nba']},usage,[{providerSport:'basketball_nba',start:Date.now()-4*3600000}]);
+ const b=await fetchBatch({key:'test-only',budget:450,leagues:['basketball_nba']},usage,[{sport:'basketball',providerSport:'basketball_nba',start:Date.now()-4*3600000}]);
  assert.equal(calls.length,1);assert(calls[0].includes('/scores/'));assert.equal(b.results[0].winner,'home');assert.equal(usage.used,272);assert.equal(b.oddsPaused,true);
 });
 test('unresolved real events are voided after 48h instead of stranding stakes',async()=>{
@@ -39,12 +39,12 @@ test('serverless feed persists credit reservations before requests and rotates b
  const failed={};t.mock.method(globalThis,'fetch',async()=>{throw new Error('network');});await assert.rejects(()=>fetchBatch(config,failed));assert.equal(failed.used,4);
 });
 test('Odds API results survive quote failure and removed league configuration',async t=>{
- const {fetchBatch}=await import('../src/feed.js');const pending={id:'odds:old',providerSport:'basketball_nba',start:Date.now()-4*3600000};
+ const {fetchBatch}=await import('../src/feed.js');const pending={id:'odds:old',sport:'basketball',providerSport:'basketball_nba',start:Date.now()-4*3600000};
  t.mock.method(globalThis,'fetch',async url=>new Response(String(url).includes('/scores/')?JSON.stringify([{id:'old',completed:true,home_team:'A',away_team:'B',scores:[{name:'A',score:'100'},{name:'B',score:'90'}]}]):'{}',{status:String(url).includes('/scores/')?200:503}));
  const batch=await fetchBatch({key:'fake',budget:450,leagues:['soccer_epl']},{},[pending]);assert.equal(batch.results[0].event,pending.id);assert(batch.error);
 });
 test('successful empty Odds API snapshot closes disappeared events',async t=>{
- const {fetchBatch}=await import('../src/feed.js');const event={id:'odds:gone',providerSport:'basketball_nba',updated:Date.now()};
+ const {fetchBatch}=await import('../src/feed.js');const event={id:'odds:gone',sport:'basketball',providerSport:'basketball_nba',updated:Date.now()};
  t.mock.method(globalThis,'fetch',async()=>new Response('[]'));
  const batch=await fetchBatch({key:'fake',budget:450,leagues:['basketball_nba'],knownEvents:[event]},{});assert(batch.invalidated.includes(event.id));
 });

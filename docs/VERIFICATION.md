@@ -1,4 +1,6 @@
-# Current readiness checkpoint — 2026-11-14
+# Historical readiness checkpoint — 2026-11-14
+
+> **Scope update 2026-11-16:** Tennis is removed, including source polling. Historical tennis tests and permission gates below no longer describe current scope. Existing accepted history and deadline refunds remain supported; see [HANDOFF.md](HANDOFF.md) for current proof/publication status.
 
 > **Resumed2026-11-14.** Native ATP/WTA integration is implemented. Full syntax/backend:126 tests pass; existing3 Postgres checks and final9 tennis Postgres cases pass. 37 browser workflows pass with zero runtime errors; independent tennis review completed with its cadence defect fixed/rechecked. Application release `1c764c8` is deployed and its live assets match reviewed source. Details: [TENNIS.md](TENNIS.md), [HANDOFF.md](HANDOFF.md).
 

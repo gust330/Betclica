@@ -1,9 +1,11 @@
 import {randomBytes,randomUUID} from 'node:crypto';
+import {publicCasinoRound} from './casino.js';
 const assert=(ok,message)=>{if(!ok)throw new Error(message);};
 export function accountForId(s,id){const user=s.users.find(u=>u.id===id&&!u.deletedAt);if(!user)throw Object.assign(new Error('Esta conta já não está disponível. Inicia sessão novamente.'),{status:401});return user;}
 export const activeMembers=(s,g)=>g.members.filter(id=>s.users.some(u=>u.id===id&&!u.deletedAt));
 function ownRecords(source,id){
  return {
+  casinoRounds:(source.casinoRounds||[]).filter(row=>row.user===id).map(publicCasinoRound),
   bets:(source.bets||[]).filter(row=>row.user===id),
   challenges:(source.challenges||[]).filter(row=>row.user===id||row.opponent===id),
   pools:(source.pools||[]).filter(row=>row.user===id||row.entries.some(e=>e.user===id)).map(({entries,payments,...row})=>({...row,entries:entries.filter(e=>e.user===id),payment:payments?.[id]||0})),
@@ -13,7 +15,7 @@ function ownRecords(source,id){
 }
 export function accountData(s,id){
  const u=accountForId(s,id),account=Object.fromEntries(['id','name','email','googleSub','initials','color','title','joined'].filter(key=>u[key]!==undefined).map(key=>[key,u[key]]));
- const groups=s.groups.filter(g=>g.members.includes(id)).map(g=>({id:g.id,name:g.name,season:g.season,host:g.host===id,wallet:s.wallets[g.id]?.[id],...ownRecords({bets:s.bets.filter(b=>b.group===g.id),challenges:s.challenges.filter(c=>c.group===g.id),pools:s.pools.filter(p=>p.group===g.id),ledger:s.ledger.filter(l=>l.group===g.id),votes:s.votes.filter(v=>v.group===g.id)},id),history:(g.history||[]).map(h=>({season:h.season,name:h.name,start:h.start,end:h.end,ranking:h.ranking?.filter(row=>row.id===id),...ownRecords(h,id)}))}));
+ const groups=s.groups.filter(g=>g.members.includes(id)).map(g=>({id:g.id,name:g.name,season:g.season,host:g.host===id,wallet:s.wallets[g.id]?.[id],...ownRecords({casinoRounds:(s.casinoRounds||[]).filter(r=>r.group===g.id),bets:s.bets.filter(b=>b.group===g.id),challenges:s.challenges.filter(c=>c.group===g.id),pools:s.pools.filter(p=>p.group===g.id),ledger:s.ledger.filter(l=>l.group===g.id),votes:s.votes.filter(v=>v.group===g.id)},id),history:(g.history||[]).map(h=>({season:h.season,name:h.name,start:h.start,end:h.end,ranking:h.ranking?.filter(row=>row.id===id),...ownRecords(h,id)}))}));
  return structuredClone({format:'betclica-account',version:1,exportedAt:Date.now(),account,groups,messages:s.messages.filter(m=>m.user===id),reactions:s.messages.flatMap(m=>Object.entries(m.reactions).filter(([,users])=>users.includes(id)).map(([emoji])=>({message:m.id,group:m.group,emoji}))),awards:(s.awards||[]).filter(a=>a.user===id),audit:(s.audit||[]).filter(row=>row.user===id||row.target===id),boosts:s.boosts.filter(key=>key.endsWith(':'+id))});
 }
 export function transferHost(s,id,group,target){

@@ -23,14 +23,15 @@ Betclica is built around a private friend group rather than a public sportsbook:
 
 ## Features
 
-- Football, basketball and tennis markets when the configured provider supports them.
+- Football and basketball markets when the configured provider supports them.
+- Nine verifiable luck games in a separate casino environment, sharing each group's virtual wallet and profit ranking. Public no-house-edge tables and downloadable round proofs: [casino rules](docs/CASINO.md).
 - Singles and accumulators, friend challenges, single-match pools and matchday pools.
 - Virtual EUR wallets, exact-cent settlement, profit rankings, rewards, seasons and group chat.
 - Email-code or Google sign-in integrations and private, invite-based leagues.
 - Account data download, host handover and identity/chat removal that preserves anonymous shared accounting.
 - Mobile layout with a horizontal dock, portrait and landscape support, and reduced-motion settings.
 
-Live sports coverage depends on provider credentials and supported score data. The PropLine and The Odds API adapters cover selected football and basketball leagues; PropLine also supports the UEFA club competitions with verified90-minute settlement. Optional native ATP/WTA tennis uses public Kalshi match-winner contracts, with fresh entry checks and finalized-contract settlement; keep it disabled until written authorization covers third-party data use, then complete acceptance. A compatible normalized feed is another option. See [tennis rules and setup](docs/TENNIS.md). See [coverage and account setup](docs/SETUP.md).
+Live sports coverage depends on provider credentials and supported score data. The PropLine and The Odds API adapters cover selected football and basketball leagues; PropLine also supports the UEFA club competitions with verified90-minute settlement. A compatible normalized feed is another option. See [coverage and account setup](docs/SETUP.md).
 
 ## Status and licence
 
