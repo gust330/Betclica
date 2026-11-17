@@ -1,3 +1,6 @@
+import {prepareCommandOperation,releaseCashoutPreparation,prepareCashoutOperation} from './command-operations.js';
+import {createCrashChannel} from './crash-channel.js';
+import {crashMetrics} from './crash-metrics.js';
 import {casinoView,casinoAction,casinoForm,casinoInput,casinoHistory,resetCasino,mountCasino} from './casino-ui.js';
 import {competitionName} from './competitions.js';
 import {fixtureDateKey,fixtureDateLabel,chronologicalFixtures,fixtureDays} from './dates.js';
@@ -22,6 +25,8 @@ function teamBadge(event,side,featured=false){
 let bootstrap;
 let environment='sports';
 let environmentAnimation=null;
+const crashChannel=createCrashChannel();
+let preparedCashout=null,cashoutInputAt=null;
 let data,view='games',sport='all',mode='sportsbook',date='all',query='',legs=[],boost=false,reply=null,busy=false,drafts={},olderMessages=[],olderContext=[],olderReceipts=[],olderLedger=[],olderMessagePage=null,olderLedgerPage=null,invitePrompted='',olderActivity={bets:[],challenges:[],pools:[]},olderActivityPages={};
 const sheet=$('#sheet');
 let sheetOpener,sheetCleanup,pressedButton;
@@ -52,23 +57,48 @@ function pendingOperations(){try{return JSON.parse(sessionStorage.getItem(operat
 function saveOperations(value){try{sessionStorage.setItem(operationStorage,JSON.stringify(value));}catch{throw new Error('Não foi possível guardar a confirmação. Verifica o armazenamento do navegador antes de tentar.');}}
 function canonical(value){if(Array.isArray(value))return value.map(canonical);if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])]));return value;}
 async function commandOperationKey(body){
+ const actor=data.user;
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(canonical(body))));
- return [data.user,body.group,Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')].join(':');
+ return [actor,body.group,Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')].join(':');
+}
+async function prepareCommand(body){return prepareCommandOperation(await commandOperationKey(body),body,{pending:pendingOperations,save:saveOperations});}
+function releasePrepared(slot){releaseCashoutPreparation(slot,{pending:pendingOperations,save:saveOperations});}
+function watchCrash(round,onRound){
+ const identity=[data.user,data.group.id,data.group.season,round.id].join(':');
+ if(preparedCashout?.identity!==identity){
+  const previous=preparedCashout;preparedCashout=null;try{releasePrepared(previous);}catch{}
+  const slot=preparedCashout={identity,user:data.user,group:data.group.id,season:data.group.season,round:round.id,sent:false};
+  prepareCashoutOperation(slot,{type:'casinoCrashCashout',round:round.id,group:slot.group,season:slot.season},{key:commandOperationKey,isCurrent:value=>preparedCashout===value,pending:pendingOperations,save:saveOperations}).catch(()=>{});
+ }
+ const slot=preparedCashout;
+ if(data.config?.crashRealtime!==false)crashChannel.watch({group:data.group.id,id:round.id},onRound);
+ return ()=>{if(preparedCashout!==slot)return;preparedCashout=null;crashChannel.stop();try{releasePrepared(slot);}catch{}};
 }
 async function api(path,body,timeout=45000){
-  let key,operation;
-  if(path==='/api/command'){
-    key=await commandOperationKey(body);
-    const pending=pendingOperations();operation=pending[key]||{id:crypto.randomUUID(),createdAt:Date.now()};
-    if(Date.now()-operation.createdAt>=86400000){const error=new Error('Esta confirmação tem mais de 24 horas. Confere o estado da liga e revê a operação antes de enviar outra.');error.operationKey=key;throw error;}
-    pending[key]=operation;saveOperations(pending);body={...body,operation};
+ let key,transport='http';const started=performance.now(),cashout=path==='/api/command'&&body?.type==='casinoCrashCashout';
+ const context=cashout?{user:data.user,group:data.group.id,season:data.group.season}:null;
+ if(path==='/api/command'){
+  const slot=preparedCashout,ready=cashout&&slot?.user===data.user&&slot.group===body.group&&slot.season===body.season&&slot.round===body.round?slot.ready:null;
+  if(cashout&&slot)slot.sent=true;
+  const prepared=ready&&Date.now()-ready.body.operation.createdAt<86400000?ready:await prepareCommand(body);
+  key=prepared.key;body=prepared.body;
+ }
+ let r,value;
+ try{
+  const pending=cashout?crashChannel.request(body):null;
+  if(cashout){crashMetrics.record('dispatch',performance.now()-(cashoutInputAt??started),pending?'socket':'http');cashoutInputAt=null;}
+  if(pending){
+   transport='socket';try{const response=await pending;r={status:response.status,ok:response.status>=200&&response.status<300};value=response.body;crashMetrics.server(response.timing,transport);}
+   catch{if(data?.user!==context.user||data?.group.id!==context.group||data?.group.season!==context.season)throw new Error('Contexto alterado.');transport='http-fallback';}
   }
-  let r,value;
-  try{r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Bancada-Client':'web'},body:JSON.stringify(body),signal:AbortSignal.timeout(timeout)}:{signal:AbortSignal.timeout(timeout)});value=await r.json();}
-  catch{throw new Error(key?'A ligação foi interrompida. A operação pode ter sido registada. Confere o estado e tenta novamente com os mesmos dados para recuperar a confirmação.':'Não foi possível ligar ao servidor. Tenta novamente.');}
-  if(key&&(r.ok||r.status>=400&&r.status<500&&![408,429].includes(r.status)&&value.retryable!==true&&value.reason!=='operation_expired')){const pending=pendingOperations();delete pending[key];saveOperations(pending);}
-  if(!r.ok){const error=new Error(value.error||'Não foi possível concluir.');error.reason=value.reason;error.status=r.status;if(value.reason==='operation_expired')error.operationKey=key;throw error;}
-  return value;
+  if(!r){r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Bancada-Client':'web'},body:JSON.stringify(body),signal:AbortSignal.timeout(timeout)}:{signal:AbortSignal.timeout(timeout)});value=await r.json();if(cashout)crashMetrics.server(r.headers.get('server-timing'),transport);}
+  if(cashout)crashMetrics.record('roundtrip',performance.now()-started,transport);
+ }
+ catch{throw new Error(key?'A ligação foi interrompida. A operação pode ter sido registada. Confere o estado e tenta novamente com os mesmos dados para recuperar a confirmação.':'Não foi possível ligar ao servidor. Tenta novamente.');}
+ if(key&&(r.ok||r.status>=400&&r.status<500&&![408,429].includes(r.status)&&value.retryable!==true&&value.reason!=='operation_expired')){const pending=pendingOperations();delete pending[key];saveOperations(pending);}
+ if(!r.ok){const error=new Error(value.error||'Não foi possível concluir.');error.reason=value.reason;error.status=r.status;if(value.reason==='operation_expired')error.operationKey=key;throw error;}
+ if(cashout){const acknowledged=performance.now();requestAnimationFrame(()=>crashMetrics.record('presentation',performance.now()-acknowledged,transport));}
+ return value;
 }
 function showError(error){
   let target=sheet.open?sheet.querySelector('.form-error'):$('.page-error')||$('.chat-error');
@@ -76,7 +106,7 @@ function showError(error){
   if(target)target.innerHTML=esc(error.message)+(error.operationKey?btn('reviewOperation','Já conferi o estado · rever e confirmar de novo','subtle-button full',`data-key="${esc(error.operationKey)}"`):'');else notify(error.message);
 }
 function renderEntry(){ $('#app').innerHTML=entryView(bootstrap); }
-function resetGroupUi(){environmentAnimation?.cancel();environmentAnimation=null;resetCasino();legs=[];boost=false;reply=null;olderMessages=[];olderContext=[];olderReceipts=[];olderLedger=[];olderMessagePage=null;olderLedgerPage=null;olderActivity={bets:[],challenges:[],pools:[]};olderActivityPages={};}
+function resetGroupUi(){crashChannel.stop();cashoutInputAt=null;environmentAnimation?.cancel();environmentAnimation=null;resetCasino();legs=[];boost=false;reply=null;olderMessages=[];olderContext=[];olderReceipts=[];olderLedger=[];olderMessagePage=null;olderLedgerPage=null;olderActivity={bets:[],challenges:[],pools:[]};olderActivityPages={};}
 function promptInvite(){const invite=inviteFromLink(),key=bootstrap.account?.id+':'+invite;if(invite&&key!==invitePrompted&&!sheet.open){invitePrompted=key;accountAction('joinGroup',null,accountContext());}}
 function receiveState(next){const changed=data?.user!==next.user||data?.group.id!==next.group.id||data?.group.season!==next.group.season;data=next;if(changed)resetGroupUi();}
 async function refresh(){bootstrap=await api('/api/bootstrap');if(!bootstrap.account){data=null;resetGroupUi();renderEntry();return;}const group=bootstrap.groups.some(g=>g.id===data?.group.id)?data.group.id:bootstrap.groups[0]?.id;if(!group){data=null;$('#app').innerHTML=lobbyView(bootstrap);promptInvite();return;}receiveState(await api(`/api/state?group=${encodeURIComponent(group)}`));render();promptInvite();}
@@ -88,7 +118,7 @@ function activityRecords(type){return [...new Map([...olderActivity[type],...dat
 function activityMore(type){return (olderActivityPages[type]||data.activityPages?.[type])?.hasMore?btn('olderActivity','Carregar histórico anterior','subtle-button full',`data-type="${type}"`):'';}
 function allReceipts(){return [...new Map([...olderReceipts,...(data.receipts||data.bets)].map(b=>[b.id,b])).values()];}
 function accountContext(){return {data,bootstrap,api,refresh,renderEntry,modal,sheet,notify,command,current:()=>data,openGroup,archiveView,clearAccountUi:()=>{drafts={};resetGroupUi();}};}
-async function command(c){if(busy)throw new Error('Aguarda a confirmação da operação anterior.');const season=data.group.season,context={user:data.user,group:data.group.id};busy=true;$('#app').setAttribute('aria-busy','true');try{await ensureCommandQuotes(c);const result=await api('/api/command',{...c,group:data.group.id,season});if(data?.user!==context.user||data?.group.id!==context.group)return result.result;receiveState(result.state);if(c.type==='react'&&result.result?.id)olderMessages=olderMessages.map(m=>m.id===result.result.id?result.result:m);render();if(season!==data.group.season){sheet.close();throw new Error('Confirmação recuperada da época '+season+'. Revê os dados da época atual antes de voltar a enviar.');}return result.result;}catch(error){if(error.reason==='odds_changed')await refresh().catch(()=>{});if(error.reason==='season_changed'){sheet.close();await refresh().catch(()=>{});}throw error;}finally{busy=false;$('#app').removeAttribute('aria-busy');}}
+async function command(c){if(busy)throw new Error('Aguarda a confirmação da operação anterior.');const season=data.group.season,context={user:data.user,group:data.group.id};busy=true;$('#app').setAttribute('aria-busy','true');try{if(c.type!=='casinoCrashCashout')await ensureCommandQuotes(c);const result=await api('/api/command',{...c,group:data.group.id,season});if(data?.user!==context.user||data?.group.id!==context.group)return result.result;receiveState(result.state);if(c.type==='react'&&result.result?.id)olderMessages=olderMessages.map(m=>m.id===result.result.id?result.result:m);render();if(season!==data.group.season){sheet.close();throw new Error('Confirmação recuperada da época '+season+'. Revê os dados da época atual antes de voltar a enviar.');}return result.result;}catch(error){if(error.reason==='odds_changed')await refresh().catch(()=>{});if(error.reason==='season_changed'){sheet.close();await refresh().catch(()=>{});}throw error;}finally{busy=false;$('#app').removeAttribute('aria-busy');}}
 function captureUi(){
   const messages=$('.messages'),active=document.activeElement;let selector;
   if(active?.closest('#app')){if(active.id)selector='#'+CSS.escape(active.id);else if(active.dataset.action){const scope=active.closest('.mobile-nav,.sidebar,.topbar,#main');selector=(scope?.id?'#'+scope.id:scope?'.'+scope.classList[0]:'#app')+' '+Object.entries(active.dataset).map(([k,v])=>'[data-'+k.replace(/[A-Z]/g,m=>'-'+m.toLowerCase())+'="'+CSS.escape(v)+'"]').join('');}}
@@ -125,7 +155,7 @@ function renderShell(html){
   else if(slip)slip.remove();
   else if(nextSlip)app.append(nextSlip);
 }
-function casinoContext(){return {current:()=>data,command,api,render,modal,sheet,cents,receive:receiveState};}
+function casinoContext(){return {current:()=>data,command,api,render,modal,sheet,cents,receive:receiveState,watchCrash,crashHealthy:crashChannel.healthy};}
 function switchEnvironment(next){
   if(!['sports','casino'].includes(next)||next===environment&&view==='games')return;
   const previous=$('#main'),style=environmentAnimation&&previous?getComputedStyle(previous):null;
@@ -417,6 +447,7 @@ async function action(el){const a=el.dataset.action;
 }
 function updatePotential(){const form=$('#bet-form');if(!form)return;try{const stake=cents(form.elements.stake.value);const odds=legs.reduce((a,l)=>a*l.odds,1);boost=form.elements.boost.checked;$('#potential').textContent=money(payoutCents(stake,legs.map(l=>l.odds),boost?(data.promotion?.percent||0):false));}catch{$('#potential').textContent='—';}}
 document.addEventListener('click',async e=>{if(e.detail===0){releasePress();document.documentElement.dataset.input='keyboard';}const el=e.target.closest('[data-action]');if(!el)return;const loading=['confirmAccept','cancelChallenge','rescue','vote','react','share','settle','enterDemo','syncFeed','rotateInvite','olderMessages','olderLedger','olderActivity','archive','exportAccount'].includes(el.dataset.action);if(loading){el.disabled=true;el.setAttribute('aria-busy','true');}try{await action(el);}catch(error){showError(error);}finally{if(loading&&el.isConnected){el.disabled=false;el.removeAttribute('aria-busy');}}});
+document.addEventListener('click',e=>{if(!e.target.closest('[data-action=casinoCashout]'))return;cashoutInputAt=performance.now();const delay=cashoutInputAt-e.timeStamp;if(delay>=0&&delay<60000)crashMetrics.record('input_delay',delay);},{capture:true});
 document.addEventListener('input',e=>{casinoInput(e,casinoContext());if(e.target.id==='chat-input')drafts[`${data.group.id}:${data.user}`]=e.target.value;if(e.target.id==='search'){query=e.target.value;const start=e.target.selectionStart;render();const input=$('#search');input.focus();input.setSelectionRange(start,start);}if(e.target.closest('#bet-form'))updatePotential();});
 document.addEventListener('change',e=>{casinoInput(e,casinoContext());if(e.target.matches('#correction-form [name=event]'))accountAction('correctionPlayers',null,accountContext()).catch(showError);if(e.target.closest('#bet-form'))updatePotential();});
 document.addEventListener('submit',async e=>{

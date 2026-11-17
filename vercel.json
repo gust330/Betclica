@@ -5,8 +5,9 @@
   "buildCommand": "npm run check:syntax",
   "outputDirectory": "public",
   "env": {"SUPPORT_EMAIL": "gustvo.dev@gmail.com"},
-  "functions": {"api/handler.js": {"maxDuration": 60}},
+  "functions": {"api/handler.js": {"maxDuration": 60}, "api/crash-live.js": {"maxDuration": 60}},
   "rewrites": [
+    {"source": "/api/casino/live", "destination": "/api/crash-live"},
     {"source": "/auth/:path*", "destination": "/api/handler?_bc_route=/auth/:path*"},
     {"source": "/healthz", "destination": "/api/handler?_bc_route=/healthz"},
     {"source": "/api/:path*", "destination": "/api/handler?_bc_route=/api/:path*"}

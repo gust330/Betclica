@@ -30,8 +30,9 @@ function storeFor(db,transaction){return {
   db,kind:db.kind,
   async read(){return parse((await db.query('SELECT body FROM app WHERE id=1')).rows[0]);},
   // shortcut: application state uses one locked row; split by league when concurrent usage requires it.
-  async mutate(fn,lease){return transaction(async client=>{
+  async mutate(fn,lease,timings){const started=performance.now();return transaction(async client=>{
     const {rows}=await client.query('SELECT body FROM app WHERE id=1'+(db.kind==='postgres'?' FOR UPDATE':''));
+    if(timings)timings.storage_wait=(timings.storage_wait||0)+performance.now()-started;
     if(lease){const owner=await client.query('SELECT token FROM jobs WHERE name=? AND token=? AND expires>?'+(db.kind==='postgres'?' FOR UPDATE':''),[lease.name,lease.token,Date.now()]);if(!owner.rowCount)throw new Error('A tarefa perdeu a concessão.');}
     const state=parse(rows[0]);const result=fn(state);if(result?.then)throw new Error('Uma alteração de estado não pode fazer pedidos externos.');
     await client.query('UPDATE app SET body=?,revision=revision+1 WHERE id=1',[JSON.stringify(state)]);return {state,result};

@@ -1,0 +1,45 @@
+# Crash cash-out latency review
+
+**Implementation update, 2026-11-17:** the user subsequently requested local implementation. Native WebSocket updates/cashout, exact-operation HTTP fallback, prearmed dispatch, in-place pending feedback, the green reset and timing diagnostics are now implemented locally. The research below describes the pre-implementation baseline. Database partitioning and production regions remain follow-up work. See [the deployment handoff](CRASH-DEPLOYMENT-HANDOFF.md).
+
+Reviewed 2026-11-17 against local source at `7477e8b`, with the subsequent round-color reset patch. This is source analysis and primary-source research, not a production latency benchmark. The color repair does not change settlement or the transport.
+
+## Current path and limits
+
+- `public/casino-ui.js`: live reads wait **250 ms after the previous response**. Effective sample spacing includes request/processing time. Animation interpolates only through confirmed server time, with stale feedback after 1.5 seconds; it must never extrapolate through a hidden crash.
+- Manual cash-out records the displayed quote, marks the operation pending and renders, then calls `ctx.command`. `public/app.js` checks the command gate, hashes the command and persists its operation ID before sending HTTP. These are potential sources of dispatch delay; their actual contribution is unmeasured.
+- `src/application.js` reads state, authenticates and rate-limits before executing the command in a transaction. The response includes a full snapshot. Live running reads already omit that snapshot.
+- `src/storage.js` already uses a PostgreSQL pool, including Vercel pool attachment. Every state mutation locks and rewrites the same `app` row. Other users, authentication writes and background work can contend for that row. This is a scaling concern, not measured evidence of the user's incident.
+- `src/casino.js` / `public/crash-rules.js` decide manual outcomes using server processing time. Automatic targets use their predetermined server deadlines, including when settlement is materialized later. A displayed live value is not a reserved cash-out quote.
+- `vercel.json` does not pin a function region. Actual project region, database region, Fluid Compute settings and production timing have not been inspected in this task.
+
+Network latency cannot be eliminated. An accepted command whose reply was lost, a click delayed before reaching the server, and a request that arrived after the crash are different cases. Recovery must distinguish them; changing the graph color cannot fix a late command.
+
+## Recommended order
+
+1. **Measure each stage before tuning.** Record input-to-handler, handler-to-send, network round-trip, trusted server receipt, auth/rate-limit work, lock wait, decision and commit, then acknowledgement-to-paint. Correlate by operation/round ID without recording secrets. Report p50/p95/p99 and confirmed-sample age on desktop and mobile, including throttled networks and competing wallet writes. Keep browser and server durations separate; unsynchronized wall clocks cannot establish one-way network latency. [Vercel's function diagnostics](https://vercel.com/docs/functions/debug-slow-functions) cover endpoint timing, regions and database overhead.
+2. **Make cash-out dispatch short.** Keep immediate pending/disabled feedback, but profile the full render and command hashing before `fetch`; consider preparing immutable command metadata while the round is running and updating only the pending controls on press. Preserve durable operation IDs and native button/keyboard activation. Avoid switching financial commands to `pointerdown` without evaluating cancellation and accidental-touch behavior. Break up unrelated main-thread tasks. [web.dev input-delay guidance](https://web.dev/articles/optimize-input-delay) explains how recurring work and long tasks delay handlers.
+3. **Co-locate compute and storage.** Check the actual function/database regions and test placing both near the main player population. Reuse the existing pool rather than adding another. Measure warm/cold and pool-wait behavior before changing limits. This is a deployment investigation, not an instruction to change production settings now.
+4. **Use an authenticated WebSocket for confirmed updates and commands.** This removes the fixed polling wait and repeated request setup; it does not remove network delay or database contention. Include round IDs, ordered sequence numbers, acknowledged operation IDs, bounded reconnect backoff, resynchronization and HTTP fallback. Persist financial state outside a connection's function instance. Never replay an unaccepted old cash-out into a new round after reconnect. Vercel announced native WebSocket general availability on **2026-10-20**; older claims that Vercel cannot host WebSockets are outdated. Verify project/runtime compatibility and connection-duration limits before implementation. [Vercel announcement](https://vercel.com/changelog/websocket-support-is-now-generally-available), [current WebSocket documentation](https://vercel.com/docs/functions/websockets).
+5. **Retain atomic, idempotent settlement.** Each round must transition from running to settled once, with the wallet credit and durable receipt in the same transaction. Retries return the original result. Transport acknowledgements alone do not provide this guarantee: Socket.IO defaults to at-most-once delivery and requires application-level recovery for stronger guarantees. If measurements show contention, design per-wallet/per-round storage and locking with a migration and concurrency tests. Do not merely remove the shared lock. [Socket.IO delivery guarantees](https://socket.io/docs/v4/delivery-guarantees/).
+6. **Use the existing server-side automatic target for timing certainty.** It removes the player's last-moment click and connection from the decision path; it does not guarantee a win if the round crashes first. Keep manual cash-out available with honest connection/pending feedback. Never trust a browser timestamp or displayed multiplier to authorize money. A trusted server-ingress timestamp could reduce internal queue delay, but would change the current processing-time contract and must resolve races with crash settlement consistently; it is a separate rules/proof design, not a timestamp substitution.
+
+## Acceptance before claiming fewer cash-out failures
+
+- Exercise duplicate presses, simultaneous requests from two tabs, lost replies, retries after settlement, stale/out-of-order messages, reconnect and reload; exactly one settlement and wallet credit.
+- Test immediately before/at/after the crash and automatic deadlines under injected server/lock/network delay; preserve v1/v2/v3 receipt verification and keep hidden points/seeds private until settlement.
+- Check mobile touch and keyboard operation under main-thread load. Track input-to-send and decision latency separately from acknowledgement/paint latency: reducing response rendering alone cannot turn a late request into an accepted one.
+- For a WebSocket rollout, test connection expiry, instance changes and HTTP fallback with the same operation IDs. Compare measured latency and late-manual-request rate against the HTTP baseline.
+
+This research checkpoint did not change runtime behavior. The subsequent local implementation is summarized above and in the deployment handoff. Production measurements, database partitioning and region selection remain follow-up work.
+
+## Implemented diagnostics
+
+In browser DevTools, `(await import('/crash-metrics.js')).crashMetrics.summary()` returns a bounded in-memory ring of 100 numeric duration samples and per-stage p50/p95/p99 summaries. No automatic upload, secrets, user IDs or receipt data are collected. Small local samples do not establish production percentiles or improvement against a baseline.
+
+- `input_delay`: native click event timestamp to the capture listener; `dispatch`: capture listener to the socket send / HTTP fetch setup (or API entry for programmatic calls).
+- `roundtrip`: API entry through parsed acknowledgement, including fallback when used; transport labels distinguish `socket`, `http` and `http-fallback`.
+- `presentation`: parsed acknowledgement to the next animation frame, **not** proof verification completion or a guarantee that the paid receipt was painted.
+- HTTP `Server-Timing` and socket acknowledgements include `state_read`, `auth`, `request_gate`, `storage_wait`, `mutation`, `snapshot` and `cashout_total`. `storage_wait` combines pool/transaction startup and acquisition/read of the state-row lock; it is not an isolated lock-only measurement. `mutation` includes the existing transaction/commit; `cashout_total` includes response serialization before headers, excluding network transfer.
+
+The WebSocket read loop still reads authoritative storage per connection; it does not bypass database latency or contention. Use observed load and database wait metrics before increasing cadence or replacing storage. Transport limits, reconnects, old-tab HTTP compatibility, server-owned automatic targets and v1/v2/v3 proofs remain part of acceptance.

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {execFileSync} from 'node:child_process';
-import {casinoArt,casinoHistory,casinoView,mountCasino,casinoAction,resetCasino} from '../public/casino-ui.js';import {createDemo,execute,snapshot} from '../src/engine.js';import {upgradeState} from '../src/leagues.js';
+import {casinoArt,casinoHistory,casinoView,mountCasino,casinoAction,casinoForm,resetCasino} from '../public/casino-ui.js';import {createDemo,execute,snapshot} from '../src/engine.js';import {upgradeState} from '../src/leagues.js';
 import {crashTime} from '../public/crash-rules.js';
 import {createHash} from 'node:crypto';
 import {casinoRandom,resolveCasinoCrash} from '../src/casino.js';
@@ -14,7 +14,7 @@ function liveFixture(t,round={}){
  t.mock.method(performance,'now',()=>elapsed);
  t.mock.timers.enable({apis:['setTimeout']});
  t.after(resetCasino);
- for(const [key,value]of Object.entries({document:{querySelector:selector=>selector==='.casino-stage'?stage:element(selector)},sessionStorage:{getItem:()=>null,removeItem(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:fn=>(frame=fn,1),cancelAnimationFrame:()=>{}})){
+ for(const [key,value]of Object.entries({document:{querySelector:selector=>selector==='.casino-stage'?stage:element(selector)},sessionStorage:{getItem:()=>null,setItem(){},removeItem(){}},matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:fn=>(frame=fn,1),cancelAnimationFrame:()=>{}})){
   const previous=Object.getOwnPropertyDescriptor(globalThis,key);Object.defineProperty(globalThis,key,{value,configurable:true});
   t.after(()=>previous?Object.defineProperty(globalThis,key,previous):delete globalThis[key]);
  }
@@ -34,6 +34,14 @@ test('cashout pins its pending amount while confirmed game animation continues',
  f.ctx.api=async()=>({round:{...f.d.casino.running,serverNow:f.d.casino.running.serverNow+500}});
  await f.poll();f.advance(500);
  try{assert.notEqual(f.text(),pressed);assert.equal(f.quote(),quote);}finally{reject(new Error('test connection failure'));await pending;}
+});
+test('cashout dispatches immediately and updates pending controls without rendering the workspace',async t=>{
+ const f=liveFixture(t);let renders=0,commands=0,reject;
+ f.ctx.render=()=>{renders++;};
+ f.ctx.command=()=>{commands++;assert.equal(renders,0,'Dispatch must precede any full render');return new Promise((_,no)=>{reject=no;});};
+ const pending=casinoAction('casinoCashout',{},f.ctx);
+ try{assert.equal(commands,1);assert.equal(renders,0);assert.equal(f.stage.dataset.phase,'cashing');await casinoAction('casinoCashout',{},f.ctx);assert.equal(commands,1);}
+ finally{reject?.(new Error('test disconnected'));await pending;}
 });
 test('fresh confirmations interpolate forward, ignore older samples and visibly pause when stale',async t=>{
  const f=liveFixture(t),original=f.d.casino.running.serverNow;
@@ -57,6 +65,34 @@ test('a verified cashout continues locally, survives remounts and skips without 
  await casinoAction('casinoCashout',{},f.ctx);await casinoAction('casinoWatchEnd',{},f.ctx);
  assert.equal(f.stage.dataset.phase,'result');assert.match(f.html(),/Quebrou em|Limite da ronda/);assert.match(f.html(),/Levantaste em 1,90×/);
  assert.equal(commands,1);assert.equal(reads,0);assert.equal(JSON.stringify(record),original);
+});
+for(const restart of ['submit','restore'])test(`a new Crash round clears the red paid continuation on ${restart}`,async t=>{
+ const id='timing-test',clientSeed='ab'.repeat(32);let serverSeed,outcome;
+ for(let i=0;i<100;i++){serverSeed=i.toString(16).padStart(64,'0');outcome=drawCrash(casinoRandom(serverSeed,id,clientSeed,3));if(outcome.point>=500&&outcome.point<10000)break;}
+ assert(outcome.point>=500&&outcome.point<10000);
+ const commitment=createHash('sha256').update(serverSeed).digest('hex'),f=liveFixture(t,{id,clientSeed,commitment});
+ const record=resolveCasinoCrash({...f.d.casino.running,serverSeed,outcome},crashTime(1000000,190),true);
+ f.ctx.command=async()=>{f.d.casino.running=null;return record;};
+ await casinoAction('casinoCashout',{},f.ctx);await casinoAction('casinoWatchEnd',{},f.ctx);
+ assert.match(f.html(),/data-observed-crash="true"/);
+ const next={...f.d.casino.running,id:'next-round',status:'running',version:3,game:'crash',startedAt:2000000,serverNow:2000000,stake:100,settings:{auto:0},commitment:'cd'.repeat(32)};
+ if(restart==='restore'){f.d.casino.running=next;f.ctx.render();}
+ else{
+  const NativeFormData=globalThis.FormData;
+  t.mock.method(globalThis,'FormData',function(){const data=new NativeFormData();data.set('auto','0');return data;});
+  f.ctx.cents=()=>100;
+  f.ctx.command=async command=>{
+   if(command.type==='casinoPrepare')return {id:next.id,status:'prepared',commitment:next.commitment};
+   assert.equal(command.type,'casinoCrashStart');
+   assert.doesNotMatch(f.html(),/data-observed-crash|data-crashed|Retorno confirmado|Levantaste em/,'The next entry must clear the old result before the start reply');
+   return next;
+  };
+  await casinoForm({id:'casino-form',querySelector:()=>({value:'1'})},f.ctx);
+ }
+ assert.equal(f.stage.dataset.phase,'live');
+ assert.doesNotMatch(f.html(),/data-observed-crash|data-crashed|Retorno confirmado|Levantaste em/);
+ assert.equal(f.text(),'0,00×');
+ assert.equal(record.payout,1900,'Starting again must preserve the previous paid receipt');
 });
 test('continuation uses the exact committed crash or safety cap in both live versions',()=>{
  for(const version of [2,3])for(const point of [500,10000,10001]){

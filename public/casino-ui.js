@@ -8,12 +8,12 @@ const crashNumber=new Intl.NumberFormat('pt-PT',{minimumFractionDigits:2,maximum
 const knownProofs=new Map();
 let catalogScroll=0;
 let scope=Symbol(),scopeKey='',gameId=null,category='Todos',search='',stake='2',settings={},phase='idle',result=null,proof=null,message='';
-let live=null,liveClock=null,liveStop=null,liveShown=null,cashoutAt=null,continuation=null,liveTimer=0,liveFrame=0,livePolling=false,motion=null,motionStop=null;
+let live=null,liveClock=null,liveStop=null,liveShown=null,cashoutAt=null,continuation=null,liveTimer=0,liveFrame=0,livePolling=false,motion=null,motionStop=null,liveChannelStop=null;
 let motionMedia=null,mountedContext=null;
 const pendingKey=d=>`betclica-casino:${d.user}:${d.group.id}`;
 function pending(d){try{return JSON.parse(sessionStorage.getItem(pendingKey(d))||'null');}catch{throw new Error('Permite o armazenamento desta sessão para recuperar rondas em segurança.');}}
 function savePending(d,value){if(value)sessionStorage.setItem(pendingKey(d),JSON.stringify(value));else sessionStorage.removeItem(pendingKey(d));}
-export function resetCasino(){scope=Symbol();scopeKey='';gameId=null;phase='idle';result=null;proof=null;message='';settings={};stake='2';live=null;liveClock=null;liveStop=null;liveShown=null;cashoutAt=null;continuation=null;clearTimeout(liveTimer);cancelAnimationFrame(liveFrame);liveTimer=0;livePolling=false;motionStop?.();motionStop=null;if(motion){clearTimeout(motion.timer);motion.resolve();motion=null;}knownProofs.clear();}
+export function resetCasino(){liveChannelStop?.();liveChannelStop=null;scope=Symbol();scopeKey='';gameId=null;phase='idle';result=null;proof=null;message='';settings={};stake='2';live=null;liveClock=null;liveStop=null;liveShown=null;cashoutAt=null;continuation=null;clearTimeout(liveTimer);cancelAnimationFrame(liveFrame);liveTimer=0;livePolling=false;motionStop?.();motionStop=null;if(motion){clearTimeout(motion.timer);motion.resolve();motion=null;}knownProofs.clear();}
 function ensureScope(d){const key=[d.user,d.group.id,d.group.season].join(':');if(scopeKey!==key){resetCasino();scopeKey=key;}}
 const game=id=>CASINO_GAMES.find(g=>g.id===id);
 const searchText=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-PT').trim();
@@ -120,7 +120,7 @@ function adoptLive(round) {
  if(!same||round.serverNow>liveClock.server){
   liveClock={from:same?liveNow():round.serverNow,server:round.serverNow,local:performance.now()};
  }
- if(!same)liveShown=null;
+ if(!same){liveShown=null;result=null;continuation=null;}
  live=round;
  stake=String(round.stake/100);settings.crash=round.settings;
 }
@@ -137,7 +137,7 @@ async function finishReceipt(record,ctx,{state,previous,navigate=false,animate=t
  if(state&&ctx.current()===previous)ctx.receive(state);
  if(scope!==key)return;
  continuation=live?.id===record.id&&record.reason!=='crash'?{id:record.id,local:performance.now(),done:false}:null;
- savePending(d,null);result=record;live=null;liveClock=null;liveStop=null;liveShown=null;cashoutAt=null;clearTimeout(liveTimer);liveTimer=0;cancelAnimationFrame(liveFrame);
+ liveChannelStop?.();liveChannelStop=null;savePending(d,null);result=record;live=null;liveClock=null;liveStop=null;liveShown=null;cashoutAt=null;clearTimeout(liveTimer);liveTimer=0;cancelAnimationFrame(liveFrame);
  if(navigate)gameId=record.game;
  const duration=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?casinoMotionDuration(record.game):0;
  if(duration) {
@@ -148,15 +148,19 @@ async function finishReceipt(record,ctx,{state,previous,navigate=false,animate=t
 }
 async function pollCrash(ctx) {
  if(!live||livePolling)return;
+ if(ctx.crashHealthy?.()){scheduleLive(ctx);return;}
  const key=scope,previous=ctx.current(),id=live.id;livePolling=true;
  try {
   const response=await ctx.api('/api/casino/round?live=1&group='+encodeURIComponent(previous.group.id)+'&id='+encodeURIComponent(id));
-  if(scope!==key||!live||live.id!==id||phase==='cashing'&&response.round.status==='settled')return;
-  if(response.round.status==='settled')await finishReceipt(response.round,ctx,{state:response.state,previous,animate:false});
-  else if(response.round.status==='running'){adoptLive(response.round);if(message){message='';const error=document.querySelector('#casino-error');if(error)error.textContent='';}}
+  await receiveLive(response,ctx,key,id,previous);
  } catch(error) {
   if(scope===key&&live){message='Ligação interrompida. O ecrã para no último valor confirmado; a ronda continua no servidor. O levantamento automático mantém-se ativo.';const el=document.querySelector('#casino-error');if(el)el.textContent=message;}
  } finally {if(scope===key){livePolling=false;scheduleLive(ctx);}}
+}
+async function receiveLive(response,ctx,key,id,previous){
+ if(scope!==key||!live||live.id!==id||response.round?.id!==id||phase==='cashing'&&response.round.status==='settled')return;
+ if(response.round.status==='settled')await finishReceipt(response.round,ctx,{state:response.state,previous,animate:false});
+ else if(response.round.status==='running'){adoptLive(response.round);if(message){message='';const error=document.querySelector('#casino-error');if(error)error.textContent='';}}
 }
 function paintCrash(stage,round,moment,value,reduced,markedAt){
  const label=crashLabel(value);
@@ -188,6 +192,7 @@ export function mountCasino(ctx) {
   watch();return;
  }
  if(!live)return;
+ if(!liveChannelStop&&ctx.watchCrash){const key=scope,id=live.id;liveChannelStop=ctx.watchCrash(live,response=>{if(response.round?.status==='settled'){pollCrash(ctx);return;}receiveLive(response,ctx,key,id,undefined).catch(()=>{if(scope===key&&live){message='Não foi possível confirmar o resultado. A recuperar a ronda.';scheduleLive(ctx,0);}});});}
  scheduleLive(ctx);
  if(!stage||stage.dataset.game!=='crash')return;
  const key=scope,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -212,9 +217,14 @@ export function mountCasino(ctx) {
 async function cashout(ctx) {
  if(!live||phase==='cashing'||liveStop!==null)return;
  if(live.version===3&&liveNow()<live.startedAt)return;
- const key=scope;cashoutAt=liveShown??liveNow();phase='cashing';message='';ctx.render();
+ const key=scope;cashoutAt=liveShown??liveNow();phase='cashing';message='';
  try {
-  const record=await ctx.command({type:'casinoCrashCashout',round:live.id});
+  // Start the financial request before any layout/render work on the click path.
+  const request=ctx.command({type:'casinoCrashCashout',round:live.id});
+  const stage=document.querySelector('.casino-stage'),button=document.querySelector('.casino-cashout');
+  if(stage){stage.dataset.phase='cashing';const status=stage.querySelector('.crash-status');if(status)status.textContent='A confirmar o levantamento…';}
+  if(button){button.disabled=true;button.setAttribute('aria-disabled','true');button.querySelector('span').textContent='A confirmar…';}
+  const record=await request;
   if(scope!==key)return;
   await finishReceipt(record,ctx,{animate:false});
   document.querySelector(phase==='watching'?'#casino-watch-end':'#casino-play')?.focus({preventScroll:true});
@@ -240,7 +250,7 @@ async function playCasino(form,ctx){
    if(!form)throw new Error('Não há nenhuma ronda por recuperar.');
    stake=form.querySelector('[name=stake]').value;const amount=ctx.cents(stake),parameters=gameId==='crash'?crashSettings(readSettings(form,gameId)):casinoSettings(gameId,readSettings(form,gameId));
    if(amount>10000000)throw new Error('A entrada máxima é 100 000 € virtuais.');if(amount>d.me.cash)throw new Error('Saldo insuficiente nesta liga.');
-   settings[gameId]=parameters;phase='preparing';ctx.render();
+   settings[gameId]=parameters;result=null;continuation=null;phase='preparing';ctx.render();
    const prepared=ctx.current().casino?.active?.expiresAt>Date.now()?ctx.current().casino.active:await ctx.command({type:'casinoPrepare'});if(scope!==key)return;
    if(prepared.status==='running'){adoptLive(prepared);gameId='crash';phase='live';ctx.render();return;}
    // Fresh client entropy is generated only AFTER receiving the server commitment.

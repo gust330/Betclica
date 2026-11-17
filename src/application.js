@@ -18,7 +18,7 @@ export function initialState(demo=true){
 }
 function secureEqual(a,b){if(typeof a!=='string'||typeof b!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y);}
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'};
-function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
+function json(res,status,data){const encoded=JSON.stringify(data);if(res.crashTiming){const {started,values}=res.crashTiming;values[res.crashTiming.cashout?'cashout_total':'server_total']=performance.now()-started;res.setHeader('Server-Timing',Object.entries(values).filter(([,value])=>Number.isFinite(value)).map(([key,value])=>key+';dur='+value.toFixed(2)).join(', '));}res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(encoded);}
 function redirect(res,url){res.writeHead(302,{Location:url,'Cache-Control':'no-store'});res.end();}
 async function body(req){if(req.body!==undefined){const parsed=typeof req.body==='string'?JSON.parse(req.body):req.body;if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||Buffer.byteLength(JSON.stringify(parsed))>32768)throw new Error('Pedido inválido.');return parsed;}let text='';for await(const chunk of req){text+=chunk;if(Buffer.byteLength(text)>32768)throw new Error('Pedido demasiado grande.');}const parsed=JSON.parse(text||'{}');if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('Pedido inválido.');return parsed;}
 export async function createApplication({env=process.env,store:providedStore,defer}={}){
@@ -47,7 +47,7 @@ export async function createApplication({env=process.env,store:providedStore,def
   if(!(feedConfig.proplineLeagues||DEFAULT_COMPETITIONS).map(canonicalCompetition).includes(event.providerSport))deny();
   return event.providerSport;
  }
- const config=()=>({google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),email:!!(env.RESEND_API_KEY&&env.EMAIL_FROM),demo:demoAllowed,feed:configured,quoteRefresh,extendedMarkets:feedConfig.extendedMarkets,production,origin,supportEmail});
+ const config=()=>({crashRealtime:env.CRASH_REALTIME!=='0',google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),email:!!(env.RESEND_API_KEY&&env.EMAIL_FROM),demo:demoAllowed,feed:configured,quoteRefresh,extendedMarkets:feedConfig.extendedMarkets,production,origin,supportEmail});
  const cookie=token=>`betclica=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${production?'; Secure':''}`;
  async function login(res,old,user,demo){await auth.logout(old);res.setHeader('Set-Cookie',cookie(await auth.createSession(user,demo)));}
  async function syncFeed(focus){
@@ -68,9 +68,12 @@ export async function createApplication({env=process.env,store:providedStore,def
   finally{await store.releaseLease(lease.name,lease.token);}
  }
  async function maintenance(){await auth.pruneLimits();await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);expireCasino(s);pruneOperations(s);});}
+ const allowedOrigins=req=>new Set(production?[req.headers.host===new URL(origin).host?origin:'https://'+env.VERCEL_URL]:[origin,`http://localhost:${port}`,`http://127.0.0.1:${port}`]);
+ const allowsOrigin=req=>allowedOrigins(req).has(req.headers.origin);
  async function handler(req,res){
-  let state;
-  async function mutate(fn){const r=await store.mutate(fn);state=r.state;return r.result;}
+  let state;const started=performance.now(),timings={};
+  if(req.url.startsWith('/api/casino/'))res.crashTiming={started,values:timings};
+  async function mutate(fn){const begin=performance.now(),r=await store.mutate(fn,undefined,timings);timings.mutation=performance.now()-begin;state=r.state;return r.result;}
   async function accountFor(email,google){return mutate(s=>{let user=google?s.users.find(u=>u.googleSub===google.sub):s.users.find(u=>u.email===email);if(!user&&google){user=s.users.find(u=>u.email===email);if(user&&!email.endsWith('@gmail.com')&&!google.hd)throw new Error('Inicia sessão por email para usar esta conta.');}if(!user){user={id:randomUUID(),email,name:String(google?.name||email.split('@')[0]).slice(0,40),color:'lime',joined:Date.now()};user.initials=[...user.name].slice(0,2).join('').toUpperCase();s.users.push(user);}if(google)user.googleSub=google.sub;return user.id;});}
   function myGroups(session){return state.groups.filter(g=>g.members.includes(session.user)&&!!g.demo===!!session.demo).map(g=>({id:g.id,name:g.name,members:activeMembers(state,g),host:g.host,demo:g.demo,season:g.season,end:g.end}));}
   function requireSession(session){if(!session){const e=new Error('Inicia sessão para continuar.');e.status=401;throw e;}}
@@ -85,9 +88,9 @@ export async function createApplication({env=process.env,store:providedStore,def
  const url=new URL(req.url,origin);
  if(production&&req.headers.host!==new URL(origin).host&&['GET','HEAD'].includes(req.method)&&(url.pathname==='/'||url.pathname==='/index.html'||url.pathname.startsWith('/auth/')))return redirect(res,origin+url.pathname+url.search);
  // Each invocation reads fresh state after canonical OAuth redirects; mutations reload and lock wallet changes.
- state=await store.read();
+ state=await store.read();timings.state_read=performance.now()-started;
  if(url.pathname==='/api/cron'){if(req.method!=='GET'||!env.CRON_SECRET||!secureEqual(req.headers.authorization,`Bearer ${env.CRON_SECRET}`))return json(res,401,{error:'Não autorizado.'});const outcome=await syncFeed();return json(res,outcome.ok?200:503,outcome);}
-if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1');return json(res,200,{ok:true,service:'Betclica'});}const oldToken=req.headers.cookie?.match(/(?:^|; )betclica=([a-f0-9]{64})(?:;|$)/)?.[1];let session=await auth.session(oldToken);
+if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1');return json(res,200,{ok:true,service:'Betclica'});}const oldToken=req.headers.cookie?.match(/(?:^|; )betclica=([a-f0-9]{64})(?:;|$)/)?.[1];const authStart=performance.now();let session=await auth.session(oldToken);timings.auth=performance.now()-authStart;
  if(demoAllowed&&env.BETCLICA_AUTO_DEMO==='1'&&!session&&url.pathname.startsWith('/api/')){const token=await auth.createSession('u1',true);res.setHeader('Set-Cookie',cookie(token));session=await auth.session(token);}
  if(session&&!state.users.some(u=>u.id===session.user&&!u.deletedAt)){await auth.logout(oldToken);res.setHeader('Set-Cookie','betclica=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(production?'; Secure':''));session=null;}
  if(session&&req.method==='GET'&&needsCasinoExpiry(state))await mutate(s=>expireCasino(s));
@@ -103,7 +106,7 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
  if(url.pathname.startsWith('/api/')){
   if(req.method==='GET'&&url.pathname==='/api/bootstrap')return json(res,200,{account:session?{...publicUser(state.users.find(u=>u.id===session.user)),demo:!!session.demo}:null,groups:session?myGroups(session):[],config:config()});
   if(req.method==='GET'&&url.pathname==='/api/casino/round'){
-   requireSession(session);const group=url.searchParams.get('group'),g=state.groups.find(g=>g.id===group),id=url.searchParams.get('id');
+   requireSession(session);if(req.headers['x-betclica-live-open']==='1'){if(env.CRASH_REALTIME==='0')return json(res,503,{error:'Canal indisponível.'});await auth.rate('crash-socket:'+session.user,30,60000);}const group=url.searchParams.get('group'),g=state.groups.find(g=>g.id===group),id=url.searchParams.get('id');
    if(!g||!!g.demo!==!!session.demo||!g.members.includes(session.user))throw new Error('Liga não encontrada.');
    const round=[...(state.casinoRounds||[]),...(g.history||[]).flatMap(h=>h.casinoRounds||[])].find(r=>r.id===id&&r.group===group&&r.user===session.user);
    if(!round)return json(res,404,{error:'Ronda não encontrada.'});
@@ -120,9 +123,8 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
    return json(res,200,{history:seasonHistory(state,session.user,group,Number(url.searchParams.get('season')))});
   }
   if(req.method!=='POST')return json(res,405,{error:'Método não permitido.'});
-  const allowedOrigins=new Set(production?[req.headers.host===new URL(origin).host?origin:'https://'+env.VERCEL_URL]:[origin,`http://localhost:${port}`,`http://127.0.0.1:${port}`]);
-  if(req.headers['x-bancada-client']!=='web'||!allowedOrigins.has(req.headers.origin))return json(res,403,{error:'Origem não autorizada.'});
-  await auth.rate('request:'+clientIP,240,60000);const c=await body(req);
+  if(req.headers['x-bancada-client']!=='web'||!allowsOrigin(req))return json(res,403,{error:'Origem não autorizada.'});
+  const rateStart=performance.now();await auth.rate('request:'+clientIP,240,60000);const c=await body(req);timings.request_gate=performance.now()-rateStart;if(c.type==='casinoCrashCashout')res.crashTiming={started,values:timings,cashout:true};
   if(url.pathname==='/api/auth/email'){if(!config().email)throw new Error('O serviço de email ainda não está configurado.');const request=await auth.requestCode(c.email,clientIP);return json(res,200,{request});}
   if(url.pathname==='/api/auth/verify'){await auth.rate('verify:'+clientIP,30,600000);const email=await auth.verifyCode(c.request,c.code);await login(res,oldToken,await accountFor(email),false);return json(res,200,{ok:true});}
   if(url.pathname==='/api/auth/demo'){if(!demoAllowed)throw new Error('Demonstração desativada.');await login(res,oldToken,'u1',true);return json(res,200,{ok:true});}
@@ -148,7 +150,7 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
     }
     expireChallenges(s);return execute(s,session.user,c);
    });});
-   return json(res,200,{result,state:getSnapshot(session,c.group)});
+   const snapshotStart=performance.now(),next=getSnapshot(session,c.group);timings.snapshot=performance.now()-snapshotStart;return json(res,200,{result,state:next});
   }
   if(url.pathname==='/api/demo/settle'){if(!demoAllowed||!session.demo||!state.events.find(e=>e.id===c.event)?.demo)throw new Error('Simulação indisponível.');await mutate(s=>settle(s,c.event,c.result));return json(res,200,{ok:true});}
   if(url.pathname==='/api/feed/quotes'){
@@ -171,5 +173,5 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
  try{const content=readFileSync(file);res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':'no-cache'});res.end(req.method==='HEAD'?undefined:content);}catch{return json(res,404,{error:'Ficheiro não encontrado.'});}
  }catch(error){if(req.url.startsWith('/auth/'))return redirect(res,'/?login=error');json(res,error.code?503:error.status||400,{error:error.code?'Serviço temporariamente indisponível.':error instanceof SyntaxError?'Pedido inválido.':error.message,...error.reason?{reason:error.reason,retryable:error.retryable}: {}});}
  }
- return {handler,syncFeed,maintenance,store,close:()=>store.close()};
+ return {handler,allowsOrigin,syncFeed,maintenance,store,close:()=>store.close()};
 }

@@ -43,15 +43,16 @@ Ongoing launch work and verified gaps are tracked in the [readiness matrix](docs
 
 ## Vercel setup
 
-The frontend is served from `public/`; `api/handler.js` handles requests, and managed Postgres stores cloud data. To configure secrets, create the database, and safely import existing SQLite data, follow the [Vercel deployment guide](docs/VERCEL.md). Keep a backup and use the documented dry run before importing.
+The frontend is served from `public/`; `api/handler.js` handles HTTP requests, `api/crash-live.js` handles authenticated Crash WebSockets, and managed Postgres stores cloud data. To configure secrets, create the database, and safely import existing SQLite data, follow the [Vercel deployment guide](docs/VERCEL.md). Keep a backup and use the documented dry run before importing.
 
 ## Documentation and verification
 
 ```sh
 npm run check
 npm run test:browser
+npm run test:crash-browser
 ```
 
-Browser checks require `/usr/bin/google-chrome`. Postgres integration checks are separate; they require a disposable local test database. See [verification notes](docs/VERIFICATION.md).
+The focused Crash browser suite checks socket updates/cashout, lost-ack HTTP recovery, unavailable sockets, delayed updates and the next-round green reset. Browser checks require `/usr/bin/google-chrome`. Postgres integration checks are separate; they require a disposable local test database. See [verification notes](docs/VERIFICATION.md).
 
 [Account data and removal](docs/PRIVACY.md) explains what is removed, what accounting remains and why older backups need removal reconciliation.
