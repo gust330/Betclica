@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {prepareCasino,resolveCasinoRound,publicCasinoRound,casinoSnapshot,startCasinoCrash,resolveCasinoCrash,casinoCrashDue} from './casino.js';
+import {CRASH_VERSIONS} from '../public/crash-rules.js';
 import { payoutCents } from '../public/money.js';
 import {selectionLabel,normalizeResult,legOutcome,resultConflicts,quoteUpdatedAt,supportsBetting} from '../public/markets.js';
 import {proposeCorrection,proposePromotion,governanceVote} from './governance.js';
@@ -110,12 +111,13 @@ export function execute(s,user,c) {
     cash(s,user,group,-c.stake,'casino-stake','Casino · crash');Object.assign(round,record);return publicCasinoRound(round);
   }
   if(c.type==='casinoCrashCashout'){
-    const round=(s.casinoRounds||[]).find(r=>r.id===c.round&&r.user===user&&r.group===group&&r.season===g.season&&r.version===2);
+    const round=(s.casinoRounds||[]).find(r=>r.id===c.round&&r.user===user&&r.group===group&&r.season===g.season&&CRASH_VERSIONS.includes(r.version));
     fail(round&&['running','settled'].includes(round.status),'Ronda Crash não encontrada.');
     if(round.status==='settled')return publicCasinoRound(round);
     // Time is read under the same money lock. Client timestamps/multipliers
     // never select the payout and concurrent late cashouts cannot race settlement.
-    finishCasinoCrash(s,round,resolveCasinoCrash(round,Date.now(),true));
+    const record=resolveCasinoCrash(round,Date.now(),true);fail(record,'A ronda ainda não arrancou.');
+    finishCasinoCrash(s,round,record);
     prepareCasino(s,user,g);return publicCasinoRound(round);
   }
   if(c.type==='casinoPlay'){

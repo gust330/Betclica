@@ -1,10 +1,11 @@
 import {CASINO_VERSION,casinoMessage,casinoCanonical,resolveCasino,casinoPayout,uniformInteger} from './casino-rules.js';
-import {CRASH_VERSION,CRASH_START_DELAY,drawCrash,crashSettings,crashResolution} from './crash-rules.js';
+import {CRASH_VERSIONS,CRASH_START_DELAY,drawCrash,crashSettings,crashResolution} from './crash-rules.js';
 const encoder=new TextEncoder(),hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 export const newClientSeed=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 export async function verifyCasinoRound(round,expectedCommitment=round.commitment,command){
- if(![CASINO_VERSION,CRASH_VERSION].includes(round.version)||round.status!=='settled'||!/^[a-f0-9]{64}$/.test(round.serverSeed||'')||!/^[a-f0-9]{64}$/.test(round.clientSeed||''))return false;
+ if(![CASINO_VERSION,...CRASH_VERSIONS].includes(round.version)||round.status!=='settled'||!/^[a-f0-9]{64}$/.test(round.serverSeed||'')||!/^[a-f0-9]{64}$/.test(round.clientSeed||''))return false;
  if(command&&(round.id!==command.round||round.clientSeed!==command.clientSeed||round.game!==command.game||round.stake!==command.stake||casinoCanonical(round.settings)!==casinoCanonical(command.settings)))return false;
+ if(command?.type==='casinoCrashStart'&&round.version!==(command.rulesVersion??2))return false;
  const commitment=hex(await crypto.subtle.digest('SHA-256',encoder.encode(round.serverSeed)));
  if(commitment!==expectedCommitment||commitment!==round.commitment)return false;
  const key=await crypto.subtle.importKey('raw',encoder.encode(round.serverSeed),{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -18,7 +19,7 @@ export async function verifyCasinoRound(round,expectedCommitment=round.commitmen
   let offset=0;try{
    const integer=max=>uniformInteger(()=>{if(offset>=words.length)throw need;return words[offset++];},max);
    let result;
-   if(round.version===CRASH_VERSION){
+   if(CRASH_VERSIONS.includes(round.version)){
     if(round.game!=='crash'||!Number.isSafeInteger(round.startedAt)||!Number.isSafeInteger(round.decisionAt)||round.decisionAt<round.startedAt-CRASH_START_DELAY)return false;
     const settings=crashSettings(round.settings),outcome=drawCrash(integer),resolution=crashResolution({...round,settings,outcome},round.decisionAt,round.reason==='manual');
     if(!resolution||resolution.cashout!==round.cashout||resolution.reason!==round.reason||resolution.decisionAt!==round.decisionAt||round.finishedAt!==round.decisionAt)return false;

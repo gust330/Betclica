@@ -25,17 +25,18 @@ test('authenticated casino shares wallet/rank and does not expose future or anot
 });
 test('live Crash HTTP reserves once, hides its point, resumes on another read and races cashout safely',async t=>{
  t.mock.timers.enable({apis:['Date'],now:1900000000000});const f=await fixture(t),prepared=await f.prepare();
- const start={...f.play(prepared),type:'casinoCrashStart',game:'crash',settings:{auto:0},operation:{id:randomUUID(),createdAt:Date.now()}};
+ const start={...f.play(prepared),type:'casinoCrashStart',rulesVersion:3,game:'crash',settings:{auto:0},operation:{id:randomUUID(),createdAt:Date.now()}};
  const [a,b]=await Promise.all([f.command(start),f.command(start)]);assert.equal(a.status,200);assert.equal(b.status,200);assert.equal(a.body.state.me.cash,99000);assert.equal(a.body.state.me.reserved,1000);assert.equal(a.body.state.me.profit,0);
  for(const key of ['serverSeed','outcome','payout','num'])assert(!(key in a.body.result));
  const resume=await f.call('/api/casino/round?live=1&group='+f.group.id+'&id='+prepared.id);assert.equal(resume.body.round.status,'running');assert(!resume.body.state);
  assert.equal((await f.call('/api/casino/round?group='+f.group.id+'&id='+prepared.id,undefined,'u2')).status,404);
  const cashout={type:'casinoCrashCashout',round:prepared.id,multiplier:10000,decisionAt:0};
- const responses=await Promise.all([f.command(cashout),f.command(cashout)]);assert(responses.every(r=>r.status===200));assert.equal(responses[0].body.result.cashout,100);assert.equal(responses[0].body.state.me.cash,100000);assert(await verifyCasinoRound(responses[0].body.result,prepared.commitment,start));
+ assert.equal((await f.command(cashout)).status,400);t.mock.timers.setTime(crashTime(a.body.result.startedAt,50,3));
+ const responses=await Promise.all([f.command(cashout),f.command(cashout)]);assert(responses.every(r=>r.status===200));assert.equal(responses[0].body.result.cashout,50);assert.equal(responses[0].body.state.me.cash,99500);assert(await verifyCasinoRound(responses[0].body.result,prepared.commitment,start));
  const raw=await f.store.read();assert.equal(raw.ledger.filter(l=>l.kind==='casino-stake').length,1);assert.equal(raw.ledger.filter(l=>l.kind==='casino-payout').length,1);
 });
 test('a passive receipt read settles a disconnected Crash at its recorded due time, once',async t=>{
- t.mock.timers.enable({apis:['Date'],now:1900000000000});const f=await fixture(t),prepared=await f.prepare(),command={...f.play(prepared),type:'casinoCrashStart',game:'crash',settings:{auto:125}};
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});const f=await fixture(t),prepared=await f.prepare(),command={...f.play(prepared),type:'casinoCrashStart',rulesVersion:3,game:'crash',settings:{auto:125}};
  const started=await f.command(command);assert.equal(started.status,200);const raw=(await f.store.read()).casinoRounds.find(r=>r.id===prepared.id),target=Math.min(125,raw.outcome.point);
  t.mock.timers.setTime(crashTime(raw.startedAt,target)+1);
  const settled=await f.call('/api/casino/round?group='+f.group.id+'&id='+prepared.id);assert.equal(settled.body.round.status,'settled');assert(await verifyCasinoRound(settled.body.round,prepared.commitment,command));

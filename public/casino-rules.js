@@ -1,7 +1,7 @@
 // Versioned, public game mathematics. No player, balance or history enters a draw.
 export const CASINO_VERSION=1;
 export const CASINO_GAMES=[
- {id:'crash',name:'Crash',tag:'Multiplicadores',description:'Entra. Acompanha. Levanta antes da quebra.',color:'lime'},
+ {id:'crash',name:'Crash',tag:'Multiplicadores',description:'Começa em 0×. Levanta antes da quebra.',color:'lime'},
  {id:'plinko',name:'Plinko',tag:'Clássicos',description:'Oito desvios. Um destino.',color:'coral'},
  {id:'slots',name:'Três Estrelas',tag:'Clássicos',description:'Três rolos, cinco símbolos e uma linha.',color:'gold'},
  {id:'roulette',name:'Roleta',tag:'Mesa',description:'Um número ou uma cor. Uma só roda.',color:'mint'},

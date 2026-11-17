@@ -8,12 +8,12 @@ import {upgradeState,startNextSeason,createGroup} from '../src/leagues.js';
 import {accountData,removeAccount,transferHost} from '../src/accounts.js';
 import {executeOnce} from '../src/operations.js';
 import {casinoRandom} from '../src/casino.js';
-import {drawCrash,crashTime,crashMultiplier,CRASH_MAX} from '../public/crash-rules.js';
+import {drawCrash,crashTime,crashMultiplier,CRASH_MAX,CRASH_VERSION} from '../public/crash-rules.js';
 const fresh=()=>upgradeState(createDemo());
 const play=(s,game='coin',user='u1',group='g1')=>{const prepared=execute(s,user,{type:'casinoPrepare',group});return execute(s,user,{type:'casinoPlay',group,round:prepared.id,commitment:prepared.commitment,clientSeed:'ab'.repeat(32),stake:100,game,settings:casinoSettings(game)});};
-function liveCommand(s,auto=0,min=200,max=10001){
+function liveCommand(s,auto=0,min=200,max=10001,version=CRASH_VERSION){
  const prepared=execute(s,'u1',{type:'casinoPrepare',group:'g1'}),round=s.casinoRounds.find(r=>r.id===prepared.id),clientSeed='ab'.repeat(32);
- for(let i=0;i<10000;i++){const seed=i.toString(16).padStart(64,'0'),point=drawCrash(casinoRandom(seed,round.id,clientSeed,2)).point;if(point>=min&&point<=max){round.serverSeed=seed;round.commitment=createHash('sha256').update(seed).digest('hex');return {type:'casinoCrashStart',group:'g1',game:'crash',round:round.id,commitment:round.commitment,clientSeed,stake:1000,settings:{auto}};}}
+ for(let i=0;i<10000;i++){const seed=i.toString(16).padStart(64,'0'),point=drawCrash(casinoRandom(seed,round.id,clientSeed,version)).point;if(point>=min&&point<=max){round.serverSeed=seed;round.commitment=createHash('sha256').update(seed).digest('hex');return {type:'casinoCrashStart',rulesVersion:version,group:'g1',game:'crash',round:round.id,commitment:round.commitment,clientSeed,stake:1000,settings:{auto}};}}
  throw new Error('Fixture seed not found');
 }
 
@@ -26,7 +26,7 @@ test('live Crash has exact 100/n survival at every cashout cent, and integer clo
  for(let n=101;n<=CRASH_MAX;n++){numerator*=BigInt(n-1);denominator*=BigInt(n);const divisor=gcd(numerator,denominator);numerator/=divisor;denominator/=divisor;assert.equal(numerator*BigInt(n),denominator*100n);const time=crashTime(100000,n);assert(crashMultiplier(100000,time)>=n);assert(crashMultiplier(100000,time-1)<n);}
 });
 
-test('live Crash reserves once, conceals its future, pays a manual cashout and independently verifies v2',async t=>{
+test('live Crash reserves once, conceals its future, pays a manual cashout and independently verifies v3',async t=>{
  t.mock.timers.enable({apis:['Date'],now:1900000000000});const s=fresh(),c=liveCommand(s),running=execute(s,'u1',c),raw=s.casinoRounds.find(r=>r.id===running.id);
  assert.equal(running.status,'running');for(const key of ['serverSeed','outcome','payout','num','den'])assert(!(key in running));
  assert(!JSON.stringify(accountData(s,'u1')).includes(raw.serverSeed));assert(!JSON.stringify(snapshot(s,'u2','g1')).includes(running.clientSeed));
@@ -36,6 +36,17 @@ test('live Crash reserves once, conceals its future, pays a manual cashout and i
  assert.equal(result.cashout,173);assert.equal(result.reason,'manual');assert.equal(result.payout,1730);assert.equal(s.wallets.g1.u1.cash,100730);assert.equal(snapshot(s,'u1','g1').me.reserved,0);assert.equal(snapshot(s,'u1','g1').me.byMode.casino,730);
  assert(await verifyCasinoRound(result,c.commitment,c));assert(!await verifyCasinoRound({...result,cashout:174}));assert(!await verifyCasinoRound({...result,decisionAt:result.decisionAt+1000}));
  const ledger=s.ledger.length;assert.deepEqual(execute(s,'u1',{type:'casinoCrashCashout',group:'g1',round:running.id}),result);expireCasino(s);assert.equal(s.ledger.length,ledger);recalculateGroup(s,'g1');assert.equal(s.wallets.g1.u1.cash,100730);
+});
+test('v3 payout starts at zero, rejects pre-launch cashout and returns only half the stake at 0.50x',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});const s=fresh(),c=liveCommand(s),running=execute(s,'u1',c);
+ assert.equal(running.version,3);assert.equal(crashMultiplier(running.startedAt,running.startedAt),0);assert.throws(()=>execute(s,'u1',{type:'casinoCrashCashout',group:'g1',round:running.id}),/arrancou/);assert.equal(s.wallets.g1.u1.cash,99000);
+ t.mock.timers.setTime(crashTime(running.startedAt,50));const half=execute(s,'u1',{type:'casinoCrashCashout',group:'g1',round:running.id});assert.equal(half.cashout,50);assert.equal(half.payout,500);assert.equal(s.wallets.g1.u1.cash,99500);assert.equal(snapshot(s,'u1','g1').me.byMode.casino,-500);assert(await verifyCasinoRound(half,c.commitment,c));assert(!await verifyCasinoRound(half,c.commitment,{...c,rulesVersion:2}));
+ const zeroState=fresh(),zeroCommand=liveCommand(zeroState),zeroRound=execute(zeroState,'u1',zeroCommand);t.mock.timers.setTime(zeroRound.startedAt);const zero=execute(zeroState,'u1',{type:'casinoCrashCashout',group:'g1',round:zeroRound.id});assert.equal(zero.cashout,0);assert.equal(zero.payout,0);assert.equal(zeroState.wallets.g1.u1.cash,99000);assert(await verifyCasinoRound(zero,zeroCommand.commitment,zeroCommand));
+});
+test('old tabs and v2 receipts retain their 1x clock and pre-launch refund',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});const s=fresh(),c=liveCommand(s,0,200,10001,2);delete c.rulesVersion;const running=execute(s,'u1',c);assert.equal(running.version,2);assert.equal(crashMultiplier(running.startedAt,running.startedAt,2),100);
+ const receipt=execute(s,'u1',{type:'casinoCrashCashout',group:'g1',round:running.id});assert.equal(receipt.payout,1000);assert(await verifyCasinoRound(receipt,c.commitment,c));
+ const automaticState=fresh(),oldCommand=liveCommand(automaticState,125,200,10001,2);delete oldCommand.rulesVersion;const oldRound=execute(automaticState,'u1',oldCommand);t.mock.timers.setTime(crashTime(oldRound.startedAt,125,2));expireCasino(automaticState);const automatic=snapshot(automaticState,'u1','g1').casino.rounds[0];assert.equal(automatic.cashout,125);assert.equal(automatic.payout,1250);assert(await verifyCasinoRound(automatic,oldCommand.commitment,oldCommand));
 });
 
 test('Crash at the exact boundary beats a late forged cashout; repeat settlement never pays twice',async t=>{

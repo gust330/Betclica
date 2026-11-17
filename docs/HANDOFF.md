@@ -1,5 +1,21 @@
 # Betclica — continuation handoff
 
+## Zero-Crash release authorization — 2026-11-17
+
+The user authorized commit, push and production deployment of actual zero-based Crash v3 and smooth environment switching. Publish through the existing `gust330/Betclica` main → Vercel integration, preserving production variables and user data. Local/unpublished labels below are implementation checkpoints before this authorization. Final commit/deployment and live verification are recorded in Obsidian `Projects/Bancada.md`.
+
+## Current: smooth environment switch / actual zero-based Crash — 2026-11-17 (local, unpublished)
+
+The user requested smooth Desporto ↔ Casino changes and explicitly selected an **actual 0.00× payout multiplier**, understanding that exit below 1× returns less than the stake. Implemented Crash v3: `floor(100*(exp(elapsed/6000)-1))` hundredths, explicit `rulesVersion:3` negotiation and HMAC v3 domain. Launch requests reject before the scheduled start; 0× and 0.50× exits pay zero and half respectively. The existing survival ladder keeps crash points ≥1.01×, optional automatic targets and the 100× cap. Instant games and Crash targets ≥1× keep their fair table before cent rounding; sub-1× exits are explicitly disclosed partial returns. A crash before cashout loses exactly the round's stake, not the remaining wallet.
+
+Existing v1/v2 proofs and running rounds retain their mathematics. Old clients omitting `rulesVersion` negotiate v2, including the old 1× clock/pre-launch refund. The verifier binds the requested version. Crash now starts at the actual graph origin, freezes on receipt of a server result during proof verification and keeps its recorded terminal endpoint. Confirmed loss uses coral impact/zero return/full-stake-loss copy. Launch/cashout feedback stays opaque above the phone dock; unchanged live status text does not repeatedly replace the screen-reader status.
+
+The workspace, main region and selector remain connected rather than moving through a detached template, which cancelled CSS transitions. A lime selection window/dark-label copy retargets over 180ms; incoming content fades/translates 8px over 180ms. Keyboard is immediate, reduced motion is a 120ms fade, and a live fixed cashout uses fade-only transitions to retain its viewport anchor. Rapid switching cancels/retargets one content animation without touching wallet or selections.
+
+Verification: full syntax/211 code/HTTP cases pass, final 14 domain cases cover actual zero/half cashout and old-v2 automatic/refund compatibility, two disposable PostgreSQL cases pass (container removed), and 77 Chrome workflows pass with zero runtime errors. Browser checks include selector intermediate frames/rapid retargeting/keyboard/reduced motion, v3 touch cashout, an unattended real local round through full-stake loss, reconnect/proofs and all prior sports/casino flows. Four focused final Chrome checks and launch/midpoint/loss captures were inspected. Evidence: `/tmp/betclica-zero-crash-check.log`, `/tmp/betclica-zero-crash-final-domain.log`, `/tmp/betclica-zero-crash-postgres.log`, `/tmp/betclica-zero-crash-final-browser.log`, `/tmp/betclica-mode-start-final-qa.log`; ignored `shots/environment-midpoint.png`, `shots/zero-crash-{launch,loss,start-verified}.png`, `shots/browser-results.json`. Tests use disposable accounts/databases; no production wagering or physical-device/frame-budget claim.
+
+Source and docs remain uncommitted/unpublished on `polish/public-readiness` over `eca7cc3ab2b318a9b47354a647205490c21a8bee`. The prior push/deploy authorization covered that earlier v2 release; publication of this new work requires a new request. No environment, credentials, provider feed or live service was changed. Canonical memory/Graphify state: Obsidian `Projects/Bancada.md`.
+
 ## Live-Crash release authorization — 2026-11-17
 
 The user authorized commit, push and production deployment of the live-Crash v2 and game-motion improvements. Use the existing `gust330/Betclica` main → Vercel integration without changing production settings or user data. The local/unpublished labels in the implementation checkpoint below predate this authorization. Final commit, deployment and post-release verification are recorded in Obsidian `Projects/Bancada.md`.

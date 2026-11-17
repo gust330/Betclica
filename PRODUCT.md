@@ -27,3 +27,7 @@ The user chose no house edge: public tables with 100% theoretical return before 
 ## Live Crash and game motion
 
 The user subsequently requested realistic lead-up animations in every game and interactive Crash entry/cashout. Crash v2 uses a hidden committed draw, server-authoritative time, manual cashout, optional automatic target and a mandatory 100× cap. The no-house-edge policy remains; processing/network latency is disclosed. Other games reveal their actual settled outcome through per-game timelines, with a skip action and reduced-motion alternatives. No new publication is implied by this implementation request.
+
+## Zero-based Crash and environment transitions
+
+The user explicitly chose an actual payout multiplier starting at 0.00×, after clarification that cashing out below 1.00× returns less than the stake. New Crash v3 rounds use that clock and show the reduced cashout amount; such early exits are voluntary partial returns, not 100% theoretical-return bets. Instant-game tables and Crash targets from 1× retain their prior fair mathematics before cent rounding. A crash before cashout loses the round's entire stake, not the rest of the group wallet. Old v1/v2 receipts and running rounds keep their original rules. Desporto / Casino transitions use a sliding selector and short content fade, with immediate keyboard and reduced-motion alternatives. These new changes remain local until publication is requested.

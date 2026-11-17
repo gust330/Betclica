@@ -21,6 +21,7 @@ function teamBadge(event,side,featured=false){
 }
 let bootstrap;
 let environment='sports';
+let environmentAnimation=null;
 let data,view='games',sport='all',mode='sportsbook',date='all',query='',legs=[],boost=false,reply=null,busy=false,drafts={},olderMessages=[],olderContext=[],olderReceipts=[],olderLedger=[],olderMessagePage=null,olderLedgerPage=null,invitePrompted='',olderActivity={bets:[],challenges:[],pools:[]},olderActivityPages={};
 const sheet=$('#sheet');
 let sheetOpener,sheetCleanup,pressedButton;
@@ -75,7 +76,7 @@ function showError(error){
   if(target)target.innerHTML=esc(error.message)+(error.operationKey?btn('reviewOperation','Já conferi o estado · rever e confirmar de novo','subtle-button full',`data-key="${esc(error.operationKey)}"`):'');else notify(error.message);
 }
 function renderEntry(){ $('#app').innerHTML=entryView(bootstrap); }
-function resetGroupUi(){resetCasino();legs=[];boost=false;reply=null;olderMessages=[];olderContext=[];olderReceipts=[];olderLedger=[];olderMessagePage=null;olderLedgerPage=null;olderActivity={bets:[],challenges:[],pools:[]};olderActivityPages={};}
+function resetGroupUi(){environmentAnimation?.cancel();environmentAnimation=null;resetCasino();legs=[];boost=false;reply=null;olderMessages=[];olderContext=[];olderReceipts=[];olderLedger=[];olderMessagePage=null;olderLedgerPage=null;olderActivity={bets:[],challenges:[],pools:[]};olderActivityPages={};}
 function promptInvite(){const invite=inviteFromLink(),key=bootstrap.account?.id+':'+invite;if(invite&&key!==invitePrompted&&!sheet.open){invitePrompted=key;accountAction('joinGroup',null,accountContext());}}
 function receiveState(next){const changed=data?.user!==next.user||data?.group.id!==next.group.id||data?.group.season!==next.group.season;data=next;if(changed)resetGroupUi();}
 async function refresh(){bootstrap=await api('/api/bootstrap');if(!bootstrap.account){data=null;resetGroupUi();renderEntry();return;}const group=bootstrap.groups.some(g=>g.id===data?.group.id)?data.group.id:bootstrap.groups[0]?.id;if(!group){data=null;$('#app').innerHTML=lobbyView(bootstrap);promptInvite();return;}receiveState(await api(`/api/state?group=${encodeURIComponent(group)}`));render();promptInvite();}
@@ -104,7 +105,17 @@ function renderShell(html){
   if(!dock||!sidebar){app.replaceChildren(next.content);return;}
   // Navigation stays connected, including through commands and background refreshes.
   sidebar.querySelector('.sidebar-bottom').replaceWith(next.content.querySelector('.sidebar-bottom'));
-  app.querySelector('.workspace').replaceWith(next.content.querySelector('.workspace'));
+  const switcher=app.querySelector('.environment-switch'),nextSwitcher=next.content.querySelector('.environment-switch');
+  if(switcher&&nextSwitcher){
+    switcher.hidden=nextSwitcher.hidden;
+    switcher.querySelector('.environment-tabs').dataset.environment=environment;
+    for(const button of switcher.querySelectorAll('[data-action=environment]'))button.setAttribute('aria-pressed',String(button.dataset.environment===environment));
+  }
+  const main=app.querySelector('#main'),nextMain=next.content.querySelector('#main');
+  main.replaceChildren(...nextMain.childNodes);
+  // Keep the workspace, selector and main connected: moving them through a
+  // detached template cancels CSS transitions, even when node identity survives.
+  for(const selector of ['.topbar','.right-rail','.page-footer'])app.querySelector(selector).replaceWith(next.content.querySelector(selector));
   for(const button of app.querySelectorAll('.nav-item[data-view]')){
     const selected=button.dataset.view===view;
     button.classList.toggle('active',selected);button.setAttribute('aria-current',selected?'page':'false');
@@ -115,13 +126,24 @@ function renderShell(html){
   else if(nextSlip)app.append(nextSlip);
 }
 function casinoContext(){return {current:()=>data,command,api,render,modal,sheet,cents,receive:receiveState};}
+function switchEnvironment(next){
+  if(!['sports','casino'].includes(next)||next===environment&&view==='games')return;
+  const previous=$('#main'),style=environmentAnimation&&previous?getComputedStyle(previous):null;
+  const from=style?{opacity:style.opacity,transform:style.transform}:null,direction=next==='casino'?1:-1;
+  environmentAnimation?.cancel();environmentAnimation=null;environment=next;view='games';render();
+  if(document.documentElement.dataset.input==='keyboard')return;
+  const fadeOnly=matchMedia('(prefers-reduced-motion: reduce)').matches||!!$('#casino-cashout');
+  const frames=fadeOnly?[{opacity:from?.opacity||.7},{opacity:1}]:[from||{opacity:.65,transform:`translateX(${direction*8}px)`},{opacity:1,transform:'none'}];
+  const animation=$('#main').animate(frames,{duration:fadeOnly?120:180,easing:getComputedStyle(document.documentElement).getPropertyValue('--ease').trim()});
+  environmentAnimation=animation;animation.finished.catch(()=>{}).finally(()=>{if(environmentAnimation===animation)environmentAnimation=null;});
+}
 function render(){
   const saved=captureUi();
   const navs=[['games','games','Jogos'],['bets','ticket','Apostas'],['league','trophy','Liga'],['chat','chat','Conversa']];
   const nav=navs.map(([key,i,label])=>btn('nav',`${icon(i)}<span>${label}</span>${key==='chat'?'<span class="nav-dot"></span>':''}`,`nav-item ${view===key?'active':''}`,`data-view="${key}" aria-current="${view===key?'page':'false'}"`)).join('');
   renderShell(`<aside class="sidebar"><a class="wordmark" href="/"><img src="/assets/mark.svg" width="38" height="38" alt="">Betclica</a><div class="side-label">O TEU CLUBE PRIVADO</div><nav aria-label="Navegação principal">${nav}</nav><div class="side-divider"></div><div class="side-label">A TUA ÉPOCA</div>${btn('rules',`${icon('calendar')}<span>Regras da liga</span>`,'nav-item')}${btn('wallet',`${icon('wallet')}<span>Carteira</span>`,'nav-item')}<div class="sidebar-bottom"><div class="virtual-note">${icon('shield')}<div><strong>O jogo é a sério.<br>O dinheiro é virtual.</strong><p>Sem depósitos ou levantamentos.</p></div></div>${btn('profile',`${avatar(data.me)}<span><strong>${esc(data.me.name)}</strong><small>${data.account?.demo?'Demonstração':'Conta privada'}</small></span>${icon('down')}`,'profile-button')}</div></aside>
   <div class="workspace"><header class="topbar">${btn('profile','<img src="/assets/mark.svg" width="32" height="32" alt="">','mobile-brand','aria-label="Abrir perfil"')}${btn('groups',`<span class="group-symbol">${icon('users')}</span><span>${esc(data.group.name)}<small>${data.group.demo?'Demonstração':'Liga privada'} · ${data.group.members.length} amigos</small></span>${icon('down')}`,'group-button')}<div class="header-actions"><span class="demo-badge">${data.group.demo?'Demonstração':'Liga privada'}</span>${btn('wallet',`${icon('wallet')}<strong>${money(data.me.cash)}</strong><span class="mini-label">virtual</span>`,'header-wallet')}${btn('activity',icon('bell'),'icon-button','aria-label="Ver atividade"')}${btn('profile',avatar(data.me),'header-avatar','aria-label="Abrir o teu perfil"')}</div></header>
-  <div class="environment-switch" ${view!=='games'?'hidden':''} role="group" aria-label="Ambiente de jogo">${btn('environment','Desporto','environment-tab',`data-environment="sports" aria-pressed="${environment==='sports'}"`)}${btn('environment','Casino','environment-tab',`data-environment="casino" aria-pressed="${environment==='casino'}"`)}<span>A mesma liga. A mesma carteira.</span></div><div class="page-layout"><main id="main" tabindex="-1">${data.group.end<=Date.now()?`<section class="season-ended" role="status"><strong>Esta época terminou.</strong><p>${data.group.host===data.user?'Liquida as entradas pendentes e abre a próxima época nas regras.':'O anfitrião pode abrir a próxima época depois de liquidar as entradas pendentes.'}</p>${btn('rules','Ver regras e próxima época','subtle-button')}</section>`:''}${view==='games'?(environment==='casino'?casinoView(data):gamesView()):view==='bets'?betsView():view==='league'?leagueView():chatView()}</main><aside class="right-rail" aria-label="A tua liga">${walletCard()}${rankingCard()}${friendsCard()}</aside></div>
+  <div class="environment-switch" ${view!=='games'?'hidden':''} role="group" aria-label="Ambiente de jogo"><div class="environment-tabs" data-environment="${environment}">${btn('environment','Desporto','environment-tab',`data-environment="sports" aria-pressed="${environment==='sports'}"`)}${btn('environment','Casino','environment-tab',`data-environment="casino" aria-pressed="${environment==='casino'}"`)}<span class="environment-active-copy" aria-hidden="true" inert><span>Desporto</span><span>Casino</span></span></div><span>A mesma liga. A mesma carteira.</span></div><div class="page-layout"><main id="main" tabindex="-1">${data.group.end<=Date.now()?`<section class="season-ended" role="status"><strong>Esta época terminou.</strong><p>${data.group.host===data.user?'Liquida as entradas pendentes e abre a próxima época nas regras.':'O anfitrião pode abrir a próxima época depois de liquidar as entradas pendentes.'}</p>${btn('rules','Ver regras e próxima época','subtle-button')}</section>`:''}${view==='games'?(environment==='casino'?casinoView(data):gamesView()):view==='bets'?betsView():view==='league'?leagueView():chatView()}</main><aside class="right-rail" aria-label="A tua liga">${walletCard()}${rankingCard()}${friendsCard()}</aside></div>
   <footer class="page-footer"><span>Uma liga entre amigos. Euros sempre virtuais.</span><span>${data.group.demo?'Dados e perfis de demonstração':'Acesso privado · EUR virtual'} · ${btn('connections','Ver ligações','text-button')}</span></footer></div>
   <nav class="mobile-nav glass" aria-label="Navegação móvel">${nav}<div class="dock-active-copy" aria-hidden="true" inert>${navs.map(([key,i,label])=>`<span class="nav-item" data-destination="${key}">${icon(i)}<span>${label}</span></span>`).join('')}</div></nav>${legs.length&&environment==='sports'?btn('slip',`${icon('ticket')}<span>Boletim <b>${legs.length}</b></span><strong>${odd(legs.reduce((a,l)=>a*l.odds,1))}</strong>${icon('chevron')}`,'slip-float glass'):''}`);
   const index=navs.findIndex(([key])=>key===view);
@@ -130,6 +152,7 @@ function render(){
   restoreUi(saved);
   positionDateIndicator();
   mountCasino(casinoContext());
+  if(view!=='games'||$('#casino-cashout')){environmentAnimation?.cancel();environmentAnimation=null;}
 }
 function positionDateIndicator(){
   const calendar=$('.fixture-calendar');if(!calendar)return;
@@ -339,7 +362,7 @@ async function ensureCommandQuotes(c){
 function ledgerRows(rows){return rows.map(l=>`<div><span><strong>${esc(l.label)}</strong><small>${new Date(l.at).toLocaleDateString('pt-PT')} · ${time(l.at)}</small></span><strong class="${profitClass(l.amount)}">${signedMoney(l.amount)}</strong></div>`).join('');}
 function showWallet(){const rows=[...new Map([...data.ledger,...olderLedger].map(l=>[l.id,l])).values()],page=olderLedgerPage||data.ledgerPage;modal('A tua carteira',`<div class="modal-balance">${money(data.me.cash)}<small>Disponível · EUR virtual</small></div><div class="stats-grid"><div><small>Em jogo</small><strong>${money(data.me.reserved)}</strong></div><div><small>Resgates recebidos</small><strong>${money(data.me.grants)}</strong></div></div>${data.group.demo?btn('results',`${icon('calendar')} Simular resultados`,'subtle-button full'):''}<h3>Movimentos</h3><div class="ledger">${ledgerRows(rows)||'<p class="muted">Ainda não há movimentos nesta época.</p>'}</div>${page?.hasMore?btn('olderLedger','Carregar movimentos anteriores','subtle-button full'):''}<details><summary>Resgate de saldo</summary><p class="fine-print">${data.group.rescueCount} resgates de ${money(data.group.rescueAmount)} por época, se o património for inferior a ${money(data.group.rescueThreshold)}. Recebidos: ${data.me.rescues}. Não contam como lucro.</p>${btn('rescue','Pedir resgate','subtle-button full',data.group.end<=Date.now()?'disabled':'')}</details>`);}
 async function action(el){const a=el.dataset.action;
-  if(a==='environment'){if(busy)throw new Error('Aguarda a confirmação da ronda.');environment=el.dataset.environment;view='games';render();return;}
+  if(a==='environment'){if(busy)throw new Error('Aguarda a confirmação da ronda.');switchEnvironment(el.dataset.environment);return;}
   if(await casinoAction(a,el,casinoContext()))return;
   if(busy&&['switchGroup','switchProfile','logout','createGroup','nextSeason','joinGroup','deleteAccount','transferHost'].includes(a))throw new Error('Aguarda a confirmação da operação anterior.');
   if(a==='olderActivity'){const type=el.dataset.type,page=olderActivityPages[type]||data.activityPages[type];el.disabled=true;try{const result=await api('/api/activity?group='+encodeURIComponent(data.group.id)+'&type='+type+'&before='+encodeURIComponent(page.before));olderActivity[type]=[...olderActivity[type],...result.records];olderActivityPages[type]=result.activityPage;render();}finally{if(el.isConnected)el.disabled=false;}return;}

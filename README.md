@@ -24,7 +24,7 @@ Betclica is built around a private friend group rather than a public sportsbook:
 ## Features
 
 - Football and basketball markets when the configured provider supports them.
-- Nine verifiable luck games in a separate casino environment, sharing each group's virtual wallet and profit ranking. Public no-house-edge tables and downloadable round proofs: [casino rules](docs/CASINO.md).
+- Nine verifiable luck games in a separate casino environment, sharing each group's virtual wallet and profit ranking. Public payout tables, zero-based live Crash and downloadable round proofs: [casino rules](docs/CASINO.md).
 - Singles and accumulators, friend challenges, single-match pools and matchday pools.
 - Virtual EUR wallets, exact-cent settlement, profit rankings, rewards, seasons and group chat.
 - Email-code or Google sign-in integrations and private, invite-based leagues.

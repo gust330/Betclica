@@ -1,5 +1,6 @@
-// Live Crash v2. Existing fixed-target v1 receipts keep their original rules.
-export const CRASH_VERSION = 2;
+// v3 starts the actual payout at zero; v1/v2 receipts retain their rules.
+export const CRASH_VERSION = 3;
+export const CRASH_VERSIONS = Object.freeze([2,3]);
 export const CRASH_MAX = 10000; // hundredths: mandatory automatic cashout at 100x
 export const CRASH_START_DELAY = 1200;
 export const CRASH_CLOCK_MS = 6000;
@@ -13,14 +14,15 @@ export function crashSettings(value = {}) {
   return {auto: value.auto ?? 0};
 }
 
-export const crashTime = (startedAt, multiplier) =>
-  startedAt + Math.ceil(CRASH_CLOCK_MS * Math.log(multiplier / 100));
+export const crashTime = (startedAt, multiplier,version=CRASH_VERSION) =>
+  startedAt + Math.ceil(CRASH_CLOCK_MS * Math.log(multiplier / 100+(version===3?1:0)));
 
-export function crashMultiplier(startedAt, now) {
+export function crashMultiplier(startedAt, now,version=CRASH_VERSION) {
   // Correct floating-point boundary noise against the authoritative integer clock.
-  let value = Math.min(CRASH_MAX, Math.max(100, Math.floor(100 * Math.exp(Math.max(0, now - startedAt) / CRASH_CLOCK_MS))));
-  while (value > 100 && crashTime(startedAt, value) > now) value--;
-  while (value < CRASH_MAX && crashTime(startedAt, value + 1) <= now) value++;
+  const floor=version===3?0:100;
+  let value = Math.min(CRASH_MAX, Math.max(floor, Math.floor(100 * (Math.exp(Math.max(0, now - startedAt) / CRASH_CLOCK_MS)-(version===3?1:0)))));
+  while (value > floor && crashTime(startedAt, value,version) > now) value--;
+  while (value < CRASH_MAX && crashTime(startedAt, value + 1,version) <= now) value++;
   return value;
 }
 
@@ -38,11 +40,12 @@ export function drawCrash(integer) {
 }
 
 export function crashResolution(round, now, manual = false) {
+  if(manual&&round.version===3&&now<round.startedAt)return null;
   const target = round.settings.auto || CRASH_MAX;
   const automatic = target < round.outcome.point;
-  const dueAt = crashTime(round.startedAt, automatic ? target : round.outcome.point);
+  const dueAt = crashTime(round.startedAt, automatic ? target : round.outcome.point,round.version);
   if (now < dueAt && !manual) return null;
-  const cashout = now >= dueAt ? (automatic ? target : 0) : crashMultiplier(round.startedAt, now);
+  const cashout = now >= dueAt ? (automatic ? target : 0) : crashMultiplier(round.startedAt, now,round.version);
   const reason = now >= dueAt ? (automatic ? 'auto' : 'crash') : 'manual';
   return {cashout, reason, decisionAt: now >= dueAt ? dueAt : now,
     num: cashout, den: 100};

@@ -1,6 +1,6 @@
 import {randomBytes,randomUUID,createHash,createHmac} from 'node:crypto';
 import {CASINO_VERSION,casinoSettings,resolveCasino,casinoPayout,uniformInteger,casinoMessage} from '../public/casino-rules.js';
-import {CRASH_VERSION,CRASH_START_DELAY,crashSettings,drawCrash,crashResolution} from '../public/crash-rules.js';
+import {CRASH_VERSIONS,CRASH_START_DELAY,crashSettings,drawCrash,crashResolution} from '../public/crash-rules.js';
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
 export function publicCasinoRound(round){
  if(round.status==='running')return Object.fromEntries(['id','version','user','group','season','commitment','status','at','game','settings','clientSeed','stake','startedAt'].map(key=>[key,round[key]]).concat([['serverNow',Date.now()]]));
@@ -34,12 +34,14 @@ export function casinoSnapshot(s,user,group){
 }
 export function startCasinoCrash(s,user,group,c){
  check(c.game==='crash','Jogo Crash inválido.');
+ // Old tabs do not send a version and keep the v2 clock/payout contract.
+ const version=c.rulesVersion??2;check(CRASH_VERSIONS.includes(version),'Atualiza a página para jogar esta versão do Crash.');
  check(typeof c.clientSeed==='string'&&/^[0-9a-f]{64}$/.test(c.clientSeed),'A semente do dispositivo é inválida.');
  const round=(s.casinoRounds||[]).find(r=>r.id===c.round&&r.user===user&&r.group===group.id&&r.season===group.season);
  check(round?.status==='prepared'&&round.expiresAt>Date.now()&&round.commitment===c.commitment,'Esta ronda já foi utilizada ou expirou.');
  check(!(s.casinoRounds||[]).some(r=>r.user===user&&r.group===group.id&&r.status==='running'),'Já tens uma ronda Crash em curso.');
- const settings=crashSettings(c.settings),outcome=drawCrash(casinoRandom(round.serverSeed,round.id,c.clientSeed,CRASH_VERSION));
- return {round,record:{...round,version:CRASH_VERSION,status:'running',game:'crash',settings,clientSeed:c.clientSeed,stake:c.stake,startedAt:Date.now()+CRASH_START_DELAY,outcome}};
+ const settings=crashSettings(c.settings),outcome=drawCrash(casinoRandom(round.serverSeed,round.id,c.clientSeed,version));
+ return {round,record:{...round,version,status:'running',game:'crash',settings,clientSeed:c.clientSeed,stake:c.stake,startedAt:Date.now()+CRASH_START_DELAY,outcome}};
 }
 export const casinoCrashDue=(round,now=Date.now())=>round.status==='running'&&!!crashResolution(round,now);
 export function resolveCasinoCrash(round,now=Date.now(),manual=false){

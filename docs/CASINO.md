@@ -4,11 +4,11 @@ The casino is a second environment in the existing application, selected with **
 
 ## Games and public mathematics
 
-The user selected **no house edge**. The tables below have 100% mathematical return before the final payout is rounded down to integer cents. Cent rounding can reduce the realised expected return, particularly on very small stakes. A fair table does not guarantee a profitable session.
+The user initially selected **no house edge**, then explicitly requested an actual Crash multiplier starting at zero, accepting that cashout below 1× returns less than the stake. The eight instant-game tables and Crash targets at or above 1× retain 100% mathematical return before final rounding down to cents. Exiting Crash below 1× is a voluntary partial return and does not have 100% expected return. Cent rounding can further reduce actual return on small stakes. A fair table does not guarantee session profit.
 
 | Game | Random experiment | Return including original stake |
 | --- | --- | --- |
-| Crash v2 | Each multiplier cent `n=101..10000` survives an unbiased integer step with probability `(n-1)/n`; the first failed step is the crash | Live manual cashout pays the server's current multiplier, before the crash. Optional automatic target; mandatory cashout at 100×. Survival telescopes to exactly `100/n`, so reaching and cashing out at `n/100` has 100% return before cent rounding. |
+| Crash v3 | Actual payout starts at 0×. Each cent `n=101..10000` survives an unbiased step with probability `(n-1)/n`; first failure is the hidden crash | Cashout pays the server's current multiplier. Below 1× it returns less than the stake; first possible crash is 1.01×. Targets ≥1× retain exactly `100/n` survival and 100% return before cent rounding. Optional auto target and mandatory 100× cashout. |
 | Plinko | Eight independent fair bits | Nine destinations: `8.10,3,1.50,0.75,0.34,0.75,1.50,3,8.10` times stake; binomial weights sum to an expected 1×. |
 | Three Stars slots | Three independent uniform symbols from five | Triples pay `5,10,15,25,40`× by symbol; exactly one pair pays 0.5×; otherwise zero. `(95 + 60×0.5)/125 = 1`. |
 | Roulette | Uniform integer 0–36 | Exact number pays 37×; colour/parity pays 37/18× on its 18 non-zero numbers. This differs from house-edge roulette payouts. |
@@ -36,7 +36,17 @@ This follows the standard server/client seed, nonce and HMAC/cursor architecture
 
 `public/casino-rules.js` is the public versioned mapping; `public/casino-verify.js` reproduces proofs using Web Crypto. `src/casino.js` is the server-only entropy/commitment layer. Future rule changes must preserve old version verification rather than silently changing the meaning of existing receipts.
 
-## Interactive Crash, version 2
+## Zero-based Crash, version 3
+
+After a specific clarification, the user selected an actual 0.00× payout start. New clients explicitly send `rulesVersion:3` with `casinoCrashStart`; the receipt and HMAC domain are v3. The clock is `floor(100*(exp(elapsedMs/6000)-1))` hundredths, capped at 10000, with integer-time boundary correction. Entry is reserved before a 1200ms launch allowance; manual requests before the scheduled launch reject without another debit. The multiplier then rises from zero. A 0.50× exit returns half the stake before rounding; exiting at zero returns zero. The live cashout amount, on-stage message and rules disclose this partial-return region.
+
+The committed survival ladder and its first possible failure at 1.01× are unchanged. Thus there is no crash risk before 1×, and early sub-1× exits deliberately sacrifice part of the stake. Targets at/above 1× keep the original 100% theoretical return before cent rounding. Automatic presets remain above 1×. A crash before cashout pays zero and loses exactly that round's stake; the rest of the wallet is untouched.
+
+New v3 clients, older live v2 clients and legacy v1 proofs can coexist. Missing `rulesVersion` negotiates v2 for old tabs; v2 keeps its old 1× clock/pre-launch refund. The verifier binds an explicitly requested version and reproduces all three receipt versions. Running rounds are never reinterpreted when the app updates.
+
+The graph now starts at its actual origin and keeps the recorded endpoint on settlement instead of jumping to a decorative completed curve. Once a server result arrives, the graph/cashout freeze while its proof verifies. A confirmed crash gets a short coral impact and explicit full-stake-loss copy; reduced motion retains the outcome without the impact travel.
+
+## Interactive Crash, version 2 (older rounds)
 
 The user explicitly replaced fixed-target-only Crash with a live enter/watch/cash-out flow. The [primary game rules](https://stake.com/casino/games/crash), read 2026-11-17, describe entry before a rising multiplier, manual cashout before the crash and an optional Auto Cashout target. Betclica implements that interaction with its own no-house-edge mathematics, original graphics and private per-player rounds; it does not add a global multiplayer round service, third-party feed or autoplay.
 

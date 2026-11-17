@@ -1,4 +1,10 @@
+import {CRASH_CLOCK_MS} from './crash-rules.js';
 // Game motion explains a settled draw. It never selects or changes an outcome.
+export function crashScene(startedAt,now,value,version=3){
+  const elapsed=Math.max(0,now-startedAt),width=Math.max(8000,elapsed*1.15),ceiling=Math.max(2,value/100*1.3),baseline=version===3?0:1;
+  const points=Array.from({length:25},(_,i)=>{const t=elapsed*i/24;return [24+270*t/width,173-147*(Math.exp(t/CRASH_CLOCK_MS)-1)/(ceiling-baseline)];});
+  return {path:points.map(([x,y],i)=>(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)).join(' '),x:points.at(-1)[0],y:points.at(-1)[1]};
+}
 export const casinoMotionDuration = id => ({plinko:2000,slots:2000,roulette:2600,wheel:2200,coin:1700,dice:1500,keno:2100,sicbo:1700})[id] || 0;
 export function casinoSymbol(n,x=0,y=0,size=40) {
   const shapes=[`<path d="M-13 0a8 8 0 1 0 14 5M1-3a8 8 0 1 0 13 8M-5-5 2-21l9 15M2-21q12-4 17 2"/>`,`<path d="m0-20 19 20-19 20-19-20Z"/>`,`<path d="m0-20 5 14 15 0-12 9 4 15-12-9-12 9 4-15-12-9h15Z"/>`,`<path d="M-15-15h30L0 20M-10-8h20"/>`,`<circle r="19"/><path d="M0-12v24M-12 0h24"/>`];

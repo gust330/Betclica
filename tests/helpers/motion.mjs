@@ -3,6 +3,29 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
+export async function checkEnvironmentMotion({S,ev,wait,checks}){
+ await S('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await S('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+ await S('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+ await ev('document.querySelector(".mobile-nav [data-view=games]").click()');
+ const tap=async mode=>{const p=await ev(`(()=>{const r=document.querySelector('[data-action=environment][data-environment=${mode}]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);await S('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await S('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');};
+ await ev('(()=>{window.originalEnvironment=document.querySelector(".environment-switch");window.originalEnvironmentMain=document.querySelector("#main");return true})()');await tap('casino');
+ const mid=await ev(`(()=>{const main=document.querySelector('#main'),pill=document.querySelector('.environment-active-copy'),a=main.getAnimations()[0],b=pill.getAnimations()[0];if(!a||!b)return null;a.pause();b.pause();a.currentTime=90;b.currentTime=90;return {opacity:Number(getComputedStyle(main).opacity),x:new DOMMatrixReadOnly(getComputedStyle(main).transform).m41,clip:getComputedStyle(pill).clipPath};})()`);
+ assert(mid&&mid.opacity>.65&&mid.opacity<1&&mid.x>0&&mid.x<8,'Mode content must pass through a real intermediate frame');
+ assert(await ev('window.originalEnvironment===document.querySelector(".environment-switch")&&window.originalEnvironmentMain===document.querySelector("#main")'));
+ assert(await ev('document.querySelector(".environment-active-copy").inert&&document.querySelectorAll("[data-action=environment]").length===2'));
+ await tap('sports');await tap('casino');assert(await ev('document.querySelector(".environment-active-copy").getAnimations().length<=1&&document.querySelector("#main").getAnimations().length<=1'));await ev('document.querySelector("#main").getAnimations().forEach(a=>a.finish())');
+ checks.push('Environment selection slides with synchronized labels, content fades and rapid taps retarget connected controls');
+ await ev('document.querySelector("[data-action=environment][data-environment=sports]").focus()');
+ await S('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});await S('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ await wait('document.querySelector("[data-action=environment][data-environment=sports]").getAttribute("aria-pressed")==="true"');assert.equal(await ev('document.querySelector("#main").getAnimations().length'),0);assert.equal(await ev('document.activeElement.dataset.environment'),'sports');
+ checks.push('Keyboard environment changes stay immediate and keep focus on the connected selector');
+ await S('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});await tap('casino');
+ assert.equal(await ev('getComputedStyle(document.querySelector("#main")).transform'),'none');assert.equal(await ev('document.querySelector(".environment-active-copy").getAnimations().length'),0);
+ await ev('document.querySelector("#main").getAnimations().forEach(a=>a.finish())');checks.push('Reduced-motion environment changes use a short fade without selector or page travel');
+ await S('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+}
+
 export async function checkMotion({S,ev,wait,checks}){
   const media=value=>S('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value}]});
   const viewport=(width,height)=>S('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<1024});
