@@ -23,3 +23,7 @@ Portuguese (Portugal), Betclica identity, charcoal/lime UI and existing local as
 ## Casino payout decision
 
 The user chose no house edge: public tables with 100% theoretical return before cent rounding. Results must not adapt to player balance or history. Changes remain local until publication is requested.
+
+## Live Crash and game motion
+
+The user subsequently requested realistic lead-up animations in every game and interactive Crash entry/cashout. Crash v2 uses a hidden committed draw, server-authoritative time, manual cashout, optional automatic target and a mandatory 100× cap. The no-house-edge policy remains; processing/network latency is disclosed. Other games reveal their actual settled outcome through per-game timelines, with a skip action and reduced-motion alternatives. No new publication is implied by this implementation request.

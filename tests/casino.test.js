@@ -3,13 +3,60 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {CASINO_GAMES,resolveCasino,casinoPayout,uniformInteger,casinoSettings,PLINKO_PAY,SLOT_PAY,CRASH_TARGETS} from '../public/casino-rules.js';
 import {verifyCasinoRound} from '../public/casino-verify.js';
-import {createDemo,execute,snapshot,recalculateGroup} from '../src/engine.js';
+import {createDemo,execute,snapshot,recalculateGroup,expireCasino} from '../src/engine.js';
 import {upgradeState,startNextSeason,createGroup} from '../src/leagues.js';
-import {accountData,removeAccount} from '../src/accounts.js';
+import {accountData,removeAccount,transferHost} from '../src/accounts.js';
 import {executeOnce} from '../src/operations.js';
 import {casinoRandom} from '../src/casino.js';
+import {drawCrash,crashTime,crashMultiplier,CRASH_MAX} from '../public/crash-rules.js';
 const fresh=()=>upgradeState(createDemo());
 const play=(s,game='coin',user='u1',group='g1')=>{const prepared=execute(s,user,{type:'casinoPrepare',group});return execute(s,user,{type:'casinoPlay',group,round:prepared.id,commitment:prepared.commitment,clientSeed:'ab'.repeat(32),stake:100,game,settings:casinoSettings(game)});};
+function liveCommand(s,auto=0,min=200,max=10001){
+ const prepared=execute(s,'u1',{type:'casinoPrepare',group:'g1'}),round=s.casinoRounds.find(r=>r.id===prepared.id),clientSeed='ab'.repeat(32);
+ for(let i=0;i<10000;i++){const seed=i.toString(16).padStart(64,'0'),point=drawCrash(casinoRandom(seed,round.id,clientSeed,2)).point;if(point>=min&&point<=max){round.serverSeed=seed;round.commitment=createHash('sha256').update(seed).digest('hex');return {type:'casinoCrashStart',group:'g1',game:'crash',round:round.id,commitment:round.commitment,clientSeed,stake:1000,settings:{auto}};}}
+ throw new Error('Fixture seed not found');
+}
+
+test('live Crash has exact 100/n survival at every cashout cent, and integer clock boundaries agree',()=>{
+ for(const point of [101,125,173,200,777,10000,10001]){
+  let expected=101;const outcome=drawCrash(n=>{assert.equal(n,expected++);return n===point?0:1;});assert.equal(outcome.point,point);assert.equal(expected,10001,'Every draw consumes the complete ladder, without revealing an early failure by work count');
+ }
+ // Product from k=101..n of (k-1)/k telescopes to 100/n.
+ let numerator=1n,denominator=1n;const gcd=(a,b)=>b?gcd(b,a%b):a;
+ for(let n=101;n<=CRASH_MAX;n++){numerator*=BigInt(n-1);denominator*=BigInt(n);const divisor=gcd(numerator,denominator);numerator/=divisor;denominator/=divisor;assert.equal(numerator*BigInt(n),denominator*100n);const time=crashTime(100000,n);assert(crashMultiplier(100000,time)>=n);assert(crashMultiplier(100000,time-1)<n);}
+});
+
+test('live Crash reserves once, conceals its future, pays a manual cashout and independently verifies v2',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});const s=fresh(),c=liveCommand(s),running=execute(s,'u1',c),raw=s.casinoRounds.find(r=>r.id===running.id);
+ assert.equal(running.status,'running');for(const key of ['serverSeed','outcome','payout','num','den'])assert(!(key in running));
+ assert(!JSON.stringify(accountData(s,'u1')).includes(raw.serverSeed));assert(!JSON.stringify(snapshot(s,'u2','g1')).includes(running.clientSeed));
+ const me=snapshot(s,'u1','g1').me;assert.equal(me.cash,99000);assert.equal(me.reserved,1000);assert.equal(me.profit,0);assert.equal(execute(s,'u1',{type:'casinoPrepare',group:'g1'}).id,running.id);
+ recalculateGroup(s,'g1');assert.equal(s.wallets.g1.u1.cash,99000);
+ t.mock.timers.setTime(crashTime(running.startedAt,173));const result=execute(s,'u1',{type:'casinoCrashCashout',group:'g1',round:running.id,now:0,multiplier:10000});
+ assert.equal(result.cashout,173);assert.equal(result.reason,'manual');assert.equal(result.payout,1730);assert.equal(s.wallets.g1.u1.cash,100730);assert.equal(snapshot(s,'u1','g1').me.reserved,0);assert.equal(snapshot(s,'u1','g1').me.byMode.casino,730);
+ assert(await verifyCasinoRound(result,c.commitment,c));assert(!await verifyCasinoRound({...result,cashout:174}));assert(!await verifyCasinoRound({...result,decisionAt:result.decisionAt+1000}));
+ const ledger=s.ledger.length;assert.deepEqual(execute(s,'u1',{type:'casinoCrashCashout',group:'g1',round:running.id}),result);expireCasino(s);assert.equal(s.ledger.length,ledger);recalculateGroup(s,'g1');assert.equal(s.wallets.g1.u1.cash,100730);
+});
+
+test('Crash at the exact boundary beats a late forged cashout; repeat settlement never pays twice',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});const s=fresh(),c=liveCommand(s,0,125,125),running=execute(s,'u1',c);
+ t.mock.timers.setTime(crashTime(running.startedAt,125));const lost=execute(s,'u1',{type:'casinoCrashCashout',group:'g1',round:running.id,decisionAt:running.startedAt,multiplier:10000});
+ assert.equal(lost.reason,'crash');assert.equal(lost.payout,0);assert(await verifyCasinoRound(lost,c.commitment,c));assert.equal(s.wallets.g1.u1.cash,99000);expireCasino(s);assert.equal(s.wallets.g1.u1.cash,99000);
+});
+
+test('automatic Crash cashout and the mandatory cap settle without an online client and retain proof/season accounting',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});
+ for(const auto of [125,0]){const s=fresh(),c=liveCommand(s,auto,auto?200:10001),running=execute(s,'u1',c),target=auto||10000;
+  t.mock.timers.setTime(crashTime(running.startedAt,target)+1000);expireCasino(s);const result=snapshot(s,'u1','g1').casino.rounds[0];assert.equal(result.reason,'auto');assert.equal(result.cashout,target);assert.equal(result.finishedAt,crashTime(running.startedAt,target));assert(await verifyCasinoRound(result,c.commitment,c));
+  const cash=s.wallets.g1.u1.cash;expireCasino(s);assert.equal(s.wallets.g1.u1.cash,cash);s.groups[0].end=Date.now()-1;startNextSeason(s,'u1','g1',{name:'Next',bankroll:100000,days:30,rescueAmount:0,rescueCount:0,rescueThreshold:0});assert.equal(s.groups[0].history[0].casinoRounds[0].status,'settled');assert.equal(s.wallets.g1.u1.cash,100000);
+ }
+});
+test('removing an account cannot let rollover archive an unresolved live stake',t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});const s=fresh(),c=liveCommand(s,0,500),running=execute(s,'u1',c);
+ transferHost(s,'u1','g1','u2');transferHost(s,'u1','g2','u3');removeAccount(s,'u1','ELIMINAR');s.groups[0].end=Date.now()-1;
+ const rules={name:'Next',bankroll:100000,days:30,rescueAmount:0,rescueCount:0,rescueThreshold:0};assert.throws(()=>startNextSeason(s,'u2','g1',rules),/liquidar/);assert.equal(s.groups[0].season,1);
+ t.mock.timers.setTime(crashTime(running.startedAt,10001)+1);startNextSeason(s,'u2','g1',rules);assert.equal(s.groups[0].season,2);assert.equal(s.groups[0].history[0].casinoRounds.find(r=>r.id===running.id).status,'settled');
+});
 
 test('all nine public game tables have exactly zero house edge before cent rounding',()=>{
  assert.equal(CASINO_GAMES.length,9);

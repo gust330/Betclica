@@ -1,7 +1,7 @@
 // Versioned, public game mathematics. No player, balance or history enters a draw.
 export const CASINO_VERSION=1;
 export const CASINO_GAMES=[
- {id:'crash',name:'Crash',tag:'Multiplicadores',description:'Escolhe o alvo. O levantamento é automático.',color:'lime'},
+ {id:'crash',name:'Crash',tag:'Multiplicadores',description:'Entra. Acompanha. Levanta antes da quebra.',color:'lime'},
  {id:'plinko',name:'Plinko',tag:'Clássicos',description:'Oito desvios. Um destino.',color:'coral'},
  {id:'slots',name:'Três Estrelas',tag:'Clássicos',description:'Três rolos, cinco símbolos e uma linha.',color:'gold'},
  {id:'roulette',name:'Roleta',tag:'Mesa',description:'Um número ou uma cor. Uma só roda.',color:'mint'},
@@ -52,5 +52,5 @@ export function uniformInteger(word,max){
  let value;do{value=word();check(Number.isInteger(value)&&value>=0&&value<4294967296,'Entropia inválida.');}while(value>=limit);
  return value%max;
 }
-export const casinoMessage=(id,clientSeed,cursor)=>`betclica-casino:v1:${id}:${clientSeed}:${cursor}`;
+export const casinoMessage=(id,clientSeed,cursor,version=1)=>`betclica-casino:v${version}:${id}:${clientSeed}:${cursor}`;
 export const casinoCanonical=value=>Array.isArray(value)?'['+value.map(casinoCanonical).join(',')+']':value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+casinoCanonical(value[key])).join(',')+'}':JSON.stringify(value);

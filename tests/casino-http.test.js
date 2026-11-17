@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import http from 'node:http';import {randomUUID} from 'node:crypto';
 import {createApplication} from '../src/application.js';import {createSqliteStore} from '../src/storage.js';import {createDemo} from '../src/engine.js';import {upgradeState,createGroup} from '../src/leagues.js';import {Auth} from '../src/auth.js';import {verifyCasinoRound} from '../public/casino-verify.js';
+import {crashTime} from '../public/crash-rules.js';
 async function fixture(t){
  const s=upgradeState(createDemo()),group=createGroup(s,'u1',{name:'Casino HTTP',bankroll:100000,days:30,rescueAmount:0,rescueCount:0,rescueThreshold:0});group.members.push('u2');s.wallets[group.id].u2={cash:100000,grants:0,rescues:0};
  const store=await createSqliteStore(':memory:',s);let app;const server=http.createServer((req,res)=>app.handler(req,res));await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const base='http://127.0.0.1:'+server.address().port,secret='test-only-casino-http-secret-123456789';
@@ -21,6 +22,24 @@ test('authenticated casino shares wallet/rank and does not expose future or anot
  assert.equal((await f.call('/api/casino/round?group='+f.group.id+'&id='+record.id,undefined,'u2')).status,404);
  assert.equal((await f.call('/api/casino/round?group='+f.group.id+'&id='+record.id,undefined,'u3')).status,400);
  assert.equal((await f.call('/api/casino/round?group='+f.group.id+'&id='+record.id,undefined,'none')).status,401);
+});
+test('live Crash HTTP reserves once, hides its point, resumes on another read and races cashout safely',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});const f=await fixture(t),prepared=await f.prepare();
+ const start={...f.play(prepared),type:'casinoCrashStart',game:'crash',settings:{auto:0},operation:{id:randomUUID(),createdAt:Date.now()}};
+ const [a,b]=await Promise.all([f.command(start),f.command(start)]);assert.equal(a.status,200);assert.equal(b.status,200);assert.equal(a.body.state.me.cash,99000);assert.equal(a.body.state.me.reserved,1000);assert.equal(a.body.state.me.profit,0);
+ for(const key of ['serverSeed','outcome','payout','num'])assert(!(key in a.body.result));
+ const resume=await f.call('/api/casino/round?live=1&group='+f.group.id+'&id='+prepared.id);assert.equal(resume.body.round.status,'running');assert(!resume.body.state);
+ assert.equal((await f.call('/api/casino/round?group='+f.group.id+'&id='+prepared.id,undefined,'u2')).status,404);
+ const cashout={type:'casinoCrashCashout',round:prepared.id,multiplier:10000,decisionAt:0};
+ const responses=await Promise.all([f.command(cashout),f.command(cashout)]);assert(responses.every(r=>r.status===200));assert.equal(responses[0].body.result.cashout,100);assert.equal(responses[0].body.state.me.cash,100000);assert(await verifyCasinoRound(responses[0].body.result,prepared.commitment,start));
+ const raw=await f.store.read();assert.equal(raw.ledger.filter(l=>l.kind==='casino-stake').length,1);assert.equal(raw.ledger.filter(l=>l.kind==='casino-payout').length,1);
+});
+test('a passive receipt read settles a disconnected Crash at its recorded due time, once',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});const f=await fixture(t),prepared=await f.prepare(),command={...f.play(prepared),type:'casinoCrashStart',game:'crash',settings:{auto:125}};
+ const started=await f.command(command);assert.equal(started.status,200);const raw=(await f.store.read()).casinoRounds.find(r=>r.id===prepared.id),target=Math.min(125,raw.outcome.point);
+ t.mock.timers.setTime(crashTime(raw.startedAt,target)+1);
+ const settled=await f.call('/api/casino/round?group='+f.group.id+'&id='+prepared.id);assert.equal(settled.body.round.status,'settled');assert(await verifyCasinoRound(settled.body.round,prepared.commitment,command));
+ const balance=settled.body.state.me.cash;const again=await f.call('/api/state?group='+f.group.id+'&passive=1');assert.equal(again.body.me.cash,balance);assert.equal(again.body.me.reserved,0);
 });
 test('same-operation replay and competing commands on one round reserve only once',async t=>{
  const f=await fixture(t),round=await f.prepare(),c={...f.play(round),operation:{id:randomUUID(),createdAt:Date.now()}};

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {prepareCasino,resolveCasinoRound,publicCasinoRound,casinoSnapshot} from './casino.js';
+import {prepareCasino,resolveCasinoRound,publicCasinoRound,casinoSnapshot,startCasinoCrash,resolveCasinoCrash,casinoCrashDue} from './casino.js';
 import { payoutCents } from '../public/money.js';
 import {selectionLabel,normalizeResult,legOutcome,resultConflicts,quoteUpdatedAt,supportsBetting} from '../public/markets.js';
 import {proposeCorrection,proposePromotion,governanceVote} from './governance.js';
@@ -42,7 +42,8 @@ function stakeValid(stake) { fail(Number.isSafeInteger(stake)&&stake>0&&stake<=1
 function assets(s,user,group) {
   return s.bets.filter(b=>b.group===group&&b.user===user&&b.status==='pending').reduce((a,b)=>a+b.stake,0)
     +s.challenges.filter(c=>c.group===group&&['open','matched'].includes(c.status)).reduce((a,c)=>a+((c.user===user||c.opponent===user)?c.stake:0),0)
-    +s.pools.filter(p=>p.group===group&&p.status==='open').flatMap(p=>p.entries).filter(e=>e.user===user).reduce((a,e)=>a+e.stake,0);
+    +s.pools.filter(p=>p.group===group&&p.status==='open').flatMap(p=>p.entries).filter(e=>e.user===user).reduce((a,e)=>a+e.stake,0)
+    +(s.casinoRounds||[]).filter(r=>r.group===group&&r.user===user&&r.status==='running').reduce((a,r)=>a+r.stake,0);
 }
 function modeProfit(s,user,group){
  const sportsbook=s.bets.filter(b=>b.group===group&&b.user===user&&b.status!=='pending').reduce((a,b)=>a+(b.payout||0)-b.stake,0);
@@ -97,11 +98,26 @@ export function snapshot(s,user,group) {
 }
 export function execute(s,user,c) {
   const g=member(s,user,c.group); const group=c.group;
-  if(['bet','challenge','accept','pool','enter','rescue','casinoPrepare','casinoPlay'].includes(c.type)) active(g);
+  if(['bet','challenge','accept','pool','enter','rescue','casinoPrepare','casinoPlay','casinoCrashStart'].includes(c.type)) active(g);
   fail((c.legs===undefined||Array.isArray(c.legs))&&(c.events===undefined||Array.isArray(c.events)),'Seleções inválidas.');
   const requested=[...(c.legs||[]).map(l=>l.event),...(c.events||[]),...(c.event?[c.event]:[])];
   for(const event of requested) fail(Boolean(eventFor(s,event).demo)===Boolean(g.demo),'Este jogo não pertence ao modo da liga.');
   if(c.type==='casinoPrepare')return prepareCasino(s,user,g);
+  if(c.type==='casinoCrashStart'){
+    stakeValid(c.stake);fail(c.stake<=10000000&&c.stake<=s.wallets[group][user].cash,'Entrada inválida ou saldo insuficiente.');
+    fail(Number.isSafeInteger(s.wallets[group][user].cash-c.stake+c.stake*100),'Saldo fora do limite suportado.');
+    const {round,record}=startCasinoCrash(s,user,g,c);
+    cash(s,user,group,-c.stake,'casino-stake','Casino · crash');Object.assign(round,record);return publicCasinoRound(round);
+  }
+  if(c.type==='casinoCrashCashout'){
+    const round=(s.casinoRounds||[]).find(r=>r.id===c.round&&r.user===user&&r.group===group&&r.season===g.season&&r.version===2);
+    fail(round&&['running','settled'].includes(round.status),'Ronda Crash não encontrada.');
+    if(round.status==='settled')return publicCasinoRound(round);
+    // Time is read under the same money lock. Client timestamps/multipliers
+    // never select the payout and concurrent late cashouts cannot race settlement.
+    finishCasinoCrash(s,round,resolveCasinoCrash(round,Date.now(),true));
+    prepareCasino(s,user,g);return publicCasinoRound(round);
+  }
   if(c.type==='casinoPlay'){
     stakeValid(c.stake);fail(c.stake<=s.wallets[group][user].cash,'Saldo insuficiente.');
     // Reject an unsafe balance before drawing, independently of win or loss.
@@ -210,9 +226,17 @@ export function settle(s,eventId,input){
  for(const field of ['players','stats'])if(r[field]){e[field]??={};for(const [key,values]of Object.entries(r[field]))e[field][key]={...e[field][key],...values};}
  settlePending(s);
 }
+function finishCasinoCrash(s,round,record){
+  if(record.payout)cash(s,round.user,round.group,record.payout,'casino-payout','Casino · crash');
+  Object.assign(round,record);
+}
+export const needsCasinoExpiry=(s,now=Date.now())=>(s.casinoRounds||[]).some(r=>casinoCrashDue(r,now));
+export function expireCasino(s,now=Date.now()){
+  for(const round of s.casinoRounds||[])if(casinoCrashDue(round,now))finishCasinoCrash(s,round,resolveCasinoCrash(round,now));
+}
 export function recalculateGroup(s,group){
   const g=s.groups.find(g=>g.id===group);const before=Object.fromEntries(g.members.map(u=>[u,s.wallets[group][u].cash]));
-  for(const u of g.members){const w=s.wallets[group][u];w.cash=g.bankroll+w.grants+s.ledger.filter(l=>l.group===group&&l.user===u&&l.kind==='demo-history').reduce((a,l)=>a+l.amount,0)+(s.casinoRounds||[]).filter(r=>r.group===group&&r.user===u&&r.status==='settled').reduce((sum,r)=>sum+r.payout-r.stake,0);}
+  for(const u of g.members){const w=s.wallets[group][u];w.cash=g.bankroll+w.grants+s.ledger.filter(l=>l.group===group&&l.user===u&&l.kind==='demo-history').reduce((a,l)=>a+l.amount,0)+(s.casinoRounds||[]).filter(r=>r.group===group&&r.user===u&&['settled','running'].includes(r.status)).reduce((sum,r)=>sum+(r.status==='settled'?r.payout:0)-r.stake,0);}
   // Rebuild only the affected league from immutable entries, then append one adjustment per wallet.
   const other={bets:s.bets.filter(b=>b.group!==group),challenges:s.challenges.filter(b=>b.group!==group),pools:s.pools.filter(b=>b.group!==group)};
   const ledgerLength=s.ledger.length;

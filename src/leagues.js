@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { snapshot, expireChallenges } from './engine.js';
+import { snapshot, expireChallenges, expireCasino } from './engine.js';
 import {supportsBetting} from '../public/markets.js';
 import {accountForId,activeMembers} from './accounts.js';
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
@@ -37,8 +37,8 @@ export function joinGroup(s,user,invite){
 }
 export function rotateInvite(s,user,id){const g=ownGroup(s,user,id);g.invite=token();g.inviteExpires=Date.now()+7*86400000;return g;}
 export function startNextSeason(s,user,id,c){
-  const g=ownGroup(s,user,id);assert(g.end<=Date.now(),'A época ainda está a decorrer.');rules(c);expireChallenges(s);
-  const current=snapshot(s,user,id);assert(current.ranking.every(u=>u.reserved===0)&&!s.bets.some(b=>b.group===id&&b.status==='pending')&&!s.challenges.some(c=>c.group===id&&['open','matched'].includes(c.status))&&!s.pools.some(p=>p.group===id&&p.status==='open'&&p.entries.length),'Existem entradas ou apostas por liquidar.');
+  const g=ownGroup(s,user,id);assert(g.end<=Date.now(),'A época ainda está a decorrer.');rules(c);expireChallenges(s);expireCasino(s);
+  const current=snapshot(s,user,id);assert(!(s.casinoRounds||[]).some(r=>r.group===id&&r.status==='running')&&current.ranking.every(u=>u.reserved===0)&&!s.bets.some(b=>b.group===id&&b.status==='pending')&&!s.challenges.some(c=>c.group===id&&['open','matched'].includes(c.status))&&!s.pools.some(p=>p.group===id&&p.status==='open'&&p.entries.length),'Existem entradas ou apostas por liquidar.');
   assert(!s.votes.some(v=>v.group===id&&v.kind==='correction'&&v.status==='pending'&&v.expires>Date.now()),'Existe uma correção em votação.');
   const history={season:g.season,name:g.name,start:g.start,end:g.end,bankroll:g.bankroll,ranking:current.ranking,bets:s.bets.filter(b=>b.group===id),challenges:s.challenges.filter(c=>c.group===id),pools:s.pools.filter(p=>p.group===id),ledger:s.ledger.filter(l=>l.group===id),votes:current.votes,results:g.results,casinoRounds:(s.casinoRounds||[]).filter(r=>r.group===id).map(r=>({...r,...r.status==='prepared'?{status:'expired'}:{}}))};
   g.history.push(history);const top=current.ranking[0]?.profit;

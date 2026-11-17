@@ -1,7 +1,7 @@
 import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
-import {createDemo,execute,snapshot,settle,expireChallenges,expireUnresolved,needsResultExpiry,pendingEvents,messagePage,ledgerPage,seasonHistory,activityPage} from './engine.js';
+import {createDemo,execute,snapshot,settle,expireChallenges,expireUnresolved,needsResultExpiry,pendingEvents,messagePage,ledgerPage,seasonHistory,activityPage,expireCasino,needsCasinoExpiry} from './engine.js';
 import {upgradeState,createGroup,joinGroup,rotateInvite,startNextSeason,saveProfile,publicUser} from './leagues.js';
 import {Auth,verifyGoogleToken,sendLoginEmail} from './auth.js';
 import {fetchBatch,mergeFeed} from './feed.js';
@@ -55,7 +55,7 @@ export async function createApplication({env=process.env,store:providedStore,def
   let startedAt;
   try{
    await auth.pruneLimits();
-   let current=(await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);pruneOperations(s);},lease)).state;
+   let current=(await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);expireCasino(s);pruneOperations(s);},lease)).state;
    const proplineFocus=focus?quoteCompetition(current,focus):undefined;
    if(!configured)return {ok:true,configured:false};
    if(!focus&&Date.now()-(current.feed.attempt||0)<720000)return {ok:true,throttled:true};
@@ -67,7 +67,7 @@ export async function createApplication({env=process.env,store:providedStore,def
   }catch(error){if(error.reason==='quote_unavailable')throw error;await store.mutate(s=>{s.feed.configured=configured;s.feed.error='Sincronização indisponível: verifica cobertura, chave e orçamento. As odds antigas não aceitam entradas.';if(s.feed.refresh?.startedAt===startedAt){s.feed.refresh.finishedAt=Date.now();s.feed.refresh.outcome={status:'unavailable'};}},lease).catch(()=>{});return {ok:false,error:'Sincronização indisponível.'};}
   finally{await store.releaseLease(lease.name,lease.token);}
  }
- async function maintenance(){await auth.pruneLimits();await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);pruneOperations(s);});}
+ async function maintenance(){await auth.pruneLimits();await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);expireCasino(s);pruneOperations(s);});}
  async function handler(req,res){
   let state;
   async function mutate(fn){const r=await store.mutate(fn);state=r.state;return r.result;}
@@ -90,6 +90,7 @@ export async function createApplication({env=process.env,store:providedStore,def
 if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1');return json(res,200,{ok:true,service:'Betclica'});}const oldToken=req.headers.cookie?.match(/(?:^|; )betclica=([a-f0-9]{64})(?:;|$)/)?.[1];let session=await auth.session(oldToken);
  if(demoAllowed&&env.BETCLICA_AUTO_DEMO==='1'&&!session&&url.pathname.startsWith('/api/')){const token=await auth.createSession('u1',true);res.setHeader('Set-Cookie',cookie(token));session=await auth.session(token);}
  if(session&&!state.users.some(u=>u.id===session.user&&!u.deletedAt)){await auth.logout(oldToken);res.setHeader('Set-Cookie','betclica=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(production?'; Secure':''));session=null;}
+ if(session&&req.method==='GET'&&needsCasinoExpiry(state))await mutate(s=>expireCasino(s));
  if(req.method==='GET'&&url.pathname==='/auth/google'){
   if(!config().google)throw new Error('Google não configurado.');await auth.rate('google:'+clientIP,20,3600000);const g=await auth.googleStart();res.setHeader('Set-Cookie',`google_state=${g.state}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=600${production?'; Secure':''}`);
   const dest=new URL('https://accounts.google.com/o/oauth2/v2/auth');dest.search=new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:origin+'/auth/google/callback',response_type:'code',scope:'openid email profile',state:g.state,nonce:g.nonce,code_challenge:g.challenge,code_challenge_method:'S256'});return redirect(res,dest.toString());
@@ -105,7 +106,7 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
    requireSession(session);const group=url.searchParams.get('group'),snapshot=getSnapshot(session,group),g=state.groups.find(g=>g.id===group),id=url.searchParams.get('id');
    const round=[...(state.casinoRounds||[]),...(g.history||[]).flatMap(h=>h.casinoRounds||[])].find(r=>r.id===id&&r.group===group&&r.user===session.user);
    if(!round)return json(res,404,{error:'Ronda não encontrada.'});
-   return json(res,200,{round:publicCasinoRound(round),state:snapshot});
+   return json(res,200,{round:publicCasinoRound(round),...url.searchParams.get('live')==='1'&&round.status==='running'?{}:{state:snapshot}});
   }
   if(req.method==='GET'&&url.pathname==='/api/account/export'){requireSession(session);res.setHeader('Content-Disposition','attachment; filename="betclica-dados.json"');return json(res,200,accountData(state,session.user));}
   if(req.method==='GET'&&url.pathname==='/api/state'){requireSession(session);if(url.searchParams.get('passive')!=='1'&&configured&&Date.now()-(state.feed.attempt||0)>=720000){if(defer)defer(syncFeed());else{await syncFeed();state=await store.read();}}const group=url.searchParams.get('group')||myGroups(session)[0]?.id;if(state.events.some(e=>needsResultExpiry(e)))await mutate(s=>expireUnresolved(s));if(state.challenges.some(c=>c.status==='open'&&(state.events.find(e=>e.id===c.event)?.start<=Date.now()||state.groups.find(g=>g.id===c.group)?.end<=Date.now())))await mutate(s=>expireChallenges(s));return json(res,200,getSnapshot(session,group));}
@@ -134,7 +135,7 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
   if(url.pathname==='/api/groups/invite'){const g=await mutate(s=>rotateInvite(s,session.user,c.group));return json(res,200,{invite:g.invite,expires:g.inviteExpires});}
   if(url.pathname==='/api/groups/season'){const g=await mutate(s=>startNextSeason(s,session.user,c.group,c));return json(res,200,{group:g.id});}
   if(url.pathname==='/api/command'){
-   if(['casinoPrepare','casinoPlay'].includes(c.type))await auth.rate('casino:'+session.user,120,60000);
+   if(['casinoPrepare','casinoPlay','casinoCrashStart','casinoCrashCashout'].includes(c.type))await auth.rate('casino:'+session.user,120,60000);
    const result=await mutate(s=>{accountForId(s,session.user);return executeOnce(s,session.user,c,()=>{
     const g=s.groups.find(g=>g.id===c.group);if(!g||!g.members.includes(session.user)||!!g.demo!==!!session.demo)throw new Error('Liga não encontrada.');
     if(!Number.isSafeInteger(c.season)||c.season<1)throw Object.assign(new Error('Atualiza a página antes de confirmar a época.'),{status:400,reason:'season_required',retryable:false});

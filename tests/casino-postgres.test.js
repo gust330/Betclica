@@ -18,3 +18,19 @@ test('Postgres casino: cold stores serialize one round, replay once and preserve
   await a.mutate(state=>recalculateGroup(state,'g1'));assert.equal((await b.read()).wallets.g1.u1.cash,expected);assert.equal((await b.read()).wallets.g2.u1.cash,100000);
  }finally{await a.close();await b.close();}
 });
+test('Postgres live Crash survives cold reads, correction replay, racing cashouts and transaction rollback',async()=>{
+ const a=await createPostgresStore(url),b=await createPostgresStore(url);
+ try{
+  await a.db.query('UPDATE app SET body=?,revision=0 WHERE id=1',[JSON.stringify(initialState())]);
+  const prepared=(await a.mutate(s=>execute(s,'u1',{type:'casinoPrepare',group:'g1'}))).result;
+  const start={type:'casinoCrashStart',group:'g1',game:'crash',season:1,round:prepared.id,commitment:prepared.commitment,clientSeed:'ab'.repeat(32),stake:1000,settings:{auto:0},operation:{id:randomUUID(),createdAt:Date.now()}};
+  const entries=await Promise.all([a,b].map(store=>store.mutate(s=>executeOnce(s,'u1',start,()=>execute(s,'u1',start)))));assert.deepEqual(entries[0].result,entries[1].result);assert(!('outcome'in entries[0].result));
+  let state=await b.read();assert.equal(state.ledger.filter(l=>l.kind==='casino-stake').length,1);assert.equal(snapshot(state,'u1','g1').me.reserved,1000);
+  await b.mutate(s=>recalculateGroup(s,'g1'));assert.equal((await a.read()).wallets.g1.u1.cash,99000);
+  const cashouts=await Promise.all([a,b].map(store=>{const c={type:'casinoCrashCashout',round:prepared.id,group:'g1',season:1,operation:{id:randomUUID(),createdAt:Date.now()}};return store.mutate(s=>executeOnce(s,'u1',c,()=>execute(s,'u1',c)));}));
+  assert.deepEqual(cashouts[0].result,cashouts[1].result);assert(await verifyCasinoRound(cashouts[0].result,prepared.commitment,start));state=await a.read();assert.equal(state.wallets.g1.u1.cash,99000+cashouts[0].result.payout);assert.equal(snapshot(state,'u1','g1').me.reserved,0);
+  const before=state.wallets.g1.u1.cash;
+  await assert.rejects(()=>a.mutate(s=>{const p=execute(s,'u1',{type:'casinoPrepare',group:'g1'});execute(s,'u1',{...start,round:p.id,commitment:p.commitment});throw new Error('Rollback live stake');}));
+  state=await b.read();assert.equal(state.wallets.g1.u1.cash,before);assert.equal(state.casinoRounds.filter(r=>r.status==='running').length,0);assert.equal(state.ledger.filter(l=>l.kind==='casino-stake').length,1);
+ }finally{await a.close();await b.close();}
+});

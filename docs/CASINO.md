@@ -8,7 +8,7 @@ The user selected **no house edge**. The tables below have 100% mathematical ret
 
 | Game | Random experiment | Return including original stake |
 | --- | --- | --- |
-| Crash | Uniform integer `r` in `[0,999999]`; crash point `floor(100000000/(r+1))` hundredths | Fixed target chosen before play; pays target if reached, otherwise zero. Supported targets exactly divide the sampling domain, so no target has an undisclosed edge. Automatic cashout; timing confers no advantage. |
+| Crash v2 | Each multiplier cent `n=101..10000` survives an unbiased integer step with probability `(n-1)/n`; the first failed step is the crash | Live manual cashout pays the server's current multiplier, before the crash. Optional automatic target; mandatory cashout at 100×. Survival telescopes to exactly `100/n`, so reaching and cashing out at `n/100` has 100% return before cent rounding. |
 | Plinko | Eight independent fair bits | Nine destinations: `8.10,3,1.50,0.75,0.34,0.75,1.50,3,8.10` times stake; binomial weights sum to an expected 1×. |
 | Three Stars slots | Three independent uniform symbols from five | Triples pay `5,10,15,25,40`× by symbol; exactly one pair pays 0.5×; otherwise zero. `(95 + 60×0.5)/125 = 1`. |
 | Roulette | Uniform integer 0–36 | Exact number pays 37×; colour/parity pays 37/18× on its 18 non-zero numbers. This differs from house-edge roulette payouts. |
@@ -25,7 +25,7 @@ Stake is integer cents from 1 to 10,000,000. The server computes `floor(stake * 
 1. `casinoPrepare`, through the authenticated idempotent command route, creates 32 cryptographically secure random bytes encoded as 64 hex characters. The commitment is SHA-256 of that UTF-8 hex string. The round has a unique UUID, actor, group, season and ten-minute expiry. A still-unused commitment is reused rather than silently replaced.
 2. The commitment is returned without the secret and is inspectable before playing. Only after receiving it, the browser generates a fresh 32-byte client seed with `crypto.getRandomValues`. A play binds the original round, commitment, game, validated settings and stake.
 3. Random words come from `HMAC-SHA256(serverSeedHexString, "betclica-casino:v1:" + roundId + ":" + clientSeedHex + ":" + cursor)`. The cursor starts at zero. Each digest is read as eight unsigned 32-bit big-endian words. For a range `n`, words at or above `floor(2^32/n)*n` are discarded; the accepted word modulo `n` is uniform.
-4. The server resolves the public game math, debits the stake, credits the return and stores the revealed proof in one existing database transaction. A future commitment is prepared for the next round; its seed stays private. SQLite uses its serial transaction queue and Postgres uses the existing `FOR UPDATE` lock.
+4. For instant games and legacy v1 Crash, the server resolves the public game math, debits the stake, credits the return and stores the revealed proof in one existing database transaction. A future commitment is prepared for the next round; its seed stays private. SQLite uses its serial transaction queue and Postgres uses the existing `FOR UPDATE` lock.
 5. The browser verifies the commitment, submitted inputs, draw and exact cent payout before revealing the result. The receipt can be independently recalculated in the UI or downloaded as JSON and checked with:
 
 ```sh
@@ -36,6 +36,24 @@ This follows the standard server/client seed, nonce and HMAC/cursor architecture
 
 `public/casino-rules.js` is the public versioned mapping; `public/casino-verify.js` reproduces proofs using Web Crypto. `src/casino.js` is the server-only entropy/commitment layer. Future rule changes must preserve old version verification rather than silently changing the meaning of existing receipts.
 
+## Interactive Crash, version 2
+
+The user explicitly replaced fixed-target-only Crash with a live enter/watch/cash-out flow. The [primary game rules](https://stake.com/casino/games/crash), read 2026-11-17, describe entry before a rising multiplier, manual cashout before the crash and an optional Auto Cashout target. Betclica implements that interaction with its own no-house-edge mathematics, original graphics and private per-player rounds; it does not add a global multiplayer round service, third-party feed or autoplay.
+
+`casinoCrashStart` consumes the prepared commitment and fresh client seed, draws the hidden crash using the `betclica-casino:v2:` HMAC domain and reserves the entry under the existing money lock. The entire 9900-step ladder is consumed even after its first failure, so early failure does not shorten the draw's work and hint at the future outcome. The response conceals the server seed, outcome, crash deadline and future payout. The round begins after 1200ms, allowing its response to arrive. The multiplier clock is `floor(100*exp(elapsedMs/6000))` in hundredths, with explicit integer-millisecond boundary correction, capped at 10000. The displayed clock advances from a monotonic browser clock anchored to server time; it is an estimate.
+
+`casinoCrashCashout` reads the clock under the same transaction lock. Client timestamps, requested multipliers and animation frames do not determine payment. A manual request before the scheduled start returns 1×. At the crash boundary a manual cashout loses; an automatic target strictly below the first failed multiplier cent succeeds at its own scheduled time. The mandatory 100× cap pays if reached. Manual cashout ends that player's round immediately; the proof can then reveal the otherwise private crash point. The server's processing time is authoritative, so network/processing latency can change the received multiplier relative to the screen. An independently reproducible proof verifies the draw, time-rule consistency and payout; it cannot certify when a user physically pressed a button.
+
+No function or database transaction waits for a whole round. Authenticated reads, maintenance and rollover settle due auto-cashouts/losses from their recorded deadline, even after a disconnect; only a short state transaction runs. Running stakes count as reserved assets, not realised losses. Corrections preserve both the live reservation and settled result; rollover waits for live reservations to finish. Only one live round is accepted per actor/group. Accepted command replay, simultaneous cashouts and repeated reads cannot credit twice. Reload resumes the original round, including when its start response was lost. `GET /api/casino/round?live=1&group=...&id=...` omits the full state while running; it never requests a sports source.
+
+Old v1 receipts and accepted old-tab fixed-target commands retain their original inverse-integer rule and HMAC domain. The browser and standalone verifier support both versions. `public/crash-rules.js` owns the v2 settings, draw, clock and settlement rules.
+
+## Game presentation
+
+Eight instant games now animate the process before showing the result: real Plinko path/bounces, independently stopping slot strips, roulette wheel and counter-rotating ball, a slowing payout wheel, two-sided 3D coin, rolling Dice 100 marker/number, tumbling pip dice and sequential Keno numbers. Keno presentation permutes only the actual five-number set using the round ID; this changes presentation order, never the result or probability. No fabricated near misses are used. `public/casino-motion.js` owns these timelines, normally 1.5–2.6 seconds. They use transform/opacity for travel; functional pip/number updates are bounded. The live Crash graph/clock represents the actual estimated time instead of replaying a settled outcome.
+
+Re-renders resume the elapsed timeline; skipped reveals cannot wager again. “Revelar agora” skips presentation, and reduced motion reveals instant results directly with a gentle status fade. Changing that preference during a reveal ends its travel. Live Crash timing and cashout remain identical under reduced motion, with a stationary graph and current multiplier. The mobile cashout action stays above the shared dock. No sounds or continuous idle loops are introduced.
+
 ## Accounting, privacy and recovery
 
 Casino play uses the existing group/member/active-season checks and operation IDs. Repeated accepted commands return the original receipt; a new command cannot consume an already-used commitment. No provider API quota is consumed by the casino. Stake and payout entries remain visible in the shared wallet's own ledger, and sports correction replay preserves casino deltas. Unsafe balances are rejected before drawing, regardless of win/loss.
@@ -44,4 +62,4 @@ Only the actor receives their round history or seeds. Unplayed, unexpired server
 
 Interrupted play payloads persist locally so recovery cannot silently change the stake or draw. An exact settled receipt is recovered without a second wager. Old-season recovery reads the archived round and leaves the current bankroll untouched. Definitively rejected entries can be prepared again. Seasonal archives retain receipts; account exports include the actor's full rounds. Removed accounts keep anonymous shared accounting under the existing policy.
 
-No autoplay, fabricated near-misses, loss-adaptive odds or manual timing advantages. Partial returns are labelled as partial returns, not wins. Reduced motion reveals results immediately; animated Plinko follows the actual eight drawn directions. Financial settlement never waits for a visual effect.
+No autoplay, fabricated near-misses or loss-adaptive odds. Manual Crash timing chooses a return/risk point; it cannot predict the crash or improve the fair table's expected return. Partial returns are labelled as partial returns, not wins. Financial settlement never waits for a presentation animation.
