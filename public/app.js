@@ -346,11 +346,17 @@ async function refreshEventQuotes(eventId){
 }
 async function pollLiveState(){
  if(polling||quoteLoads||busy||!data||document.visibilityState!=='visible')return;
+ // The authenticated round channel supplies live updates and settlement.
+ if($('#casino-cashout')&&crashChannel.healthy())return;
  const previous=data;polling=true;
  try{
-  const next=await api('/api/state?group='+encodeURIComponent(previous.group.id));
+  const passive=view==='league'||(view==='games'&&environment==='casino');
+  const next=await api('/api/state?group='+encodeURIComponent(previous.group.id)+(passive?'&passive=1':''));
   if(data!==previous||busy||quoteLoads)return;
   const changed=next.user!==previous.user||next.group.id!==previous.group.id||next.group.season!==previous.group.season;
+  // A background refresh during HTTP fallback must leave the active cashout control mounted.
+  const round=previous.casino?.running;
+  if(!changed&&round&&next.casino?.running?.id===round.id&&$('#casino-cashout'))return;
   const eventId=sheet.open&&sheet.dataset.surface==='markets'?sheet.querySelector('.market-board')?.dataset.event:null;
   receiveState(next);render();
   if(changed){sheet.close();return;}

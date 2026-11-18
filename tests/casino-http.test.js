@@ -17,6 +17,7 @@ test('authenticated casino shares wallet/rank and does not expose future or anot
  const played=await f.command(f.play(round));assert.equal(played.status,200);const record=played.body.result;assert(await verifyCasinoRound(record,round.commitment,f.play(round)));assert.equal(played.body.state.me.cash,99000+record.payout);assert.equal(played.body.state.me.byMode.casino,record.payout-1000);
  const raw=(await f.store.read()).casinoRounds.find(r=>r.status==='prepared').serverSeed;assert(!JSON.stringify(played.body).includes(raw));
  const other=await f.call('/api/state?group='+f.group.id+'&passive=1',undefined,'u2');assert.equal(other.status,200);assert.equal(other.body.casino.rounds.length,0);assert.equal(other.body.casino.active,null);assert(!JSON.stringify(other.body).includes(record.serverSeed));
+ assert.equal(other.body.ranking.find(row=>row.id==='u1').profit,record.payout-record.stake);
  const exported=await f.call('/api/account/export');assert.equal(exported.body.groups.find(g=>g.id===f.group.id).casinoRounds.filter(r=>r.status==='settled').length,1);assert(!JSON.stringify(exported.body).includes(raw));
  const receipt=await f.call('/api/casino/round?group='+f.group.id+'&id='+record.id);assert.equal(receipt.status,200);assert(await verifyCasinoRound(receipt.body.round));
  assert.equal((await f.call('/api/casino/round?group='+f.group.id+'&id='+record.id,undefined,'u2')).status,404);
@@ -33,6 +34,9 @@ test('live Crash HTTP reserves once, hides its point, resumes on another read an
  const cashout={type:'casinoCrashCashout',round:prepared.id,multiplier:10000,decisionAt:0};
  assert.equal((await f.command(cashout)).status,400);t.mock.timers.setTime(crashTime(a.body.result.startedAt,50,3));
  const responses=await Promise.all([f.command(cashout),f.command(cashout)]);assert(responses.every(r=>r.status===200));assert.equal(responses[0].body.result.cashout,50);assert.equal(responses[0].body.state.me.cash,99500);assert(await verifyCasinoRound(responses[0].body.result,prepared.commitment,start));
+ const peer=await f.call('/api/state?group='+f.group.id+'&passive=1',undefined,'u2');
+ assert.equal(peer.status,200);assert.deepEqual(peer.body.ranking.map(row=>[row.id,row.profit]),[['u2',0],['u1',-500]]);
+ assert.equal(peer.body.ranking[1].byMode.casino,-500);assert.equal(peer.body.me.cash,100000);
  const raw=await f.store.read();assert.equal(raw.ledger.filter(l=>l.kind==='casino-stake').length,1);assert.equal(raw.ledger.filter(l=>l.kind==='casino-payout').length,1);
 });
 test('a passive receipt read settles a disconnected Crash at its recorded due time, once',async t=>{

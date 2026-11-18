@@ -21,7 +21,7 @@ export async function verifyCasinoRound(round,expectedCommitment=round.commitmen
    let result;
    if(CRASH_VERSIONS.includes(round.version)){
     if(round.game!=='crash'||!Number.isSafeInteger(round.startedAt)||!Number.isSafeInteger(round.decisionAt)||round.decisionAt<round.startedAt-CRASH_START_DELAY)return false;
-    const settings=crashSettings(round.settings),outcome=drawCrash(integer),resolution=crashResolution({...round,settings,outcome},round.decisionAt,round.reason==='manual');
+    const settings=crashSettings(round.settings),outcome=drawCrash(integer,{revealed:true}),resolution=crashResolution({...round,settings,outcome},round.decisionAt,round.reason==='manual');
     if(!resolution||resolution.cashout!==round.cashout||resolution.reason!==round.reason||resolution.decisionAt!==round.decisionAt||round.finishedAt!==round.decisionAt)return false;
     result={...resolution,outcome};
    }else result=resolveCasino(round.game,round.settings,integer);

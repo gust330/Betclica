@@ -44,7 +44,7 @@ try {
   const fill=async(selector,value)=>ev(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
   await S('Page.enable');await S('Runtime.enable');
   await S('Page.addScriptToEvaluateOnNewDocument',{source:`
-   window.crashSockets=[];window.crashFrames=[];window.httpCashouts=[];window.httpLive=0;window.hashes=0;
+   window.crashSockets=[];window.crashFrames=[];window.httpCashouts=[];window.httpLive=0;window.groupReads=0;window.hashes=0;
    const Native=window.WebSocket,realFetch=window.fetch,realDigest=crypto.subtle.digest.bind(crypto.subtle),realRandom=crypto.getRandomValues.bind(crypto);
    crypto.getRandomValues=value=>value.length===32?(value.fill(0xab),value):realRandom(value);
    crypto.subtle.digest=(...args)=>{window.hashes++;return realDigest(...args);};
@@ -56,9 +56,10 @@ try {
      if(frame.type==='ack'&&window.dropAck){window.dropAck=false;window.droppedAck=true;this.close();return;}
      if(frame.type==='ack'&&window.holdAck){window.releaseAck=()=>listener.call(this,event);return;}
      listener.call(this,event);
+     if(frame.type==='round'&&frame.body.round.status==='running'&&window.afterRunningSample)window.afterRunningSample();
     }:listener,options);}
    };
-   window.fetch=async(input,options)=>{if(String(input).startsWith('/api/casino/round?live=1')){window.httpLive++;if(window.holdLive)throw new TypeError('test live connection lost');}if(String(input)==='/api/command'&&options?.body&&JSON.parse(options.body).type==='casinoCrashCashout')window.httpCashouts.push(JSON.parse(options.body));return realFetch(input,options);};
+   window.fetch=async(input,options)=>{if(String(input).startsWith('/api/state?group='))window.groupReads++;if(String(input).startsWith('/api/casino/round?live=1')){window.httpLive++;if(window.holdLive)throw new TypeError('test live connection lost');}if(String(input)==='/api/command'&&options?.body&&JSON.parse(options.body).type==='casinoCrashCashout')window.httpCashouts.push(JSON.parse(options.body));return realFetch(input,options);};
   `});
   await S('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await S('Page.navigate',{url:base});await wait('!!document.querySelector("[data-action=enterDemo]")');await click('[data-action=enterDemo]');await wait('!!document.querySelector(".feature-card")');
@@ -69,6 +70,9 @@ try {
   const press=async()=>ev('(()=>{window.pressedCashout=document.querySelector("#casino-cashout");window.hashesAtClick=window.hashes;window.pressedCashout.click();return true;})()');
   const before=await state();await play();await wait('window.crashSockets.some(s=>s.readyState===1)');await wait('document.querySelector("#casino-cashout")?.getAttribute("aria-disabled")==="false"');
   await sleep(650);const reads=await ev('window.httpLive');await sleep(400);assert.equal(await ev('window.httpLive'),reads,'Healthy socket must suppress HTTP polling');
+  const refreshReads=await ev('window.groupReads');
+  await ev('document.dispatchEvent(new Event("visibilitychange"))');
+  assert.equal(await ev('window.groupReads'),refreshReads,'A healthy round must not wait on a general ranking refresh');
   await ev('window.holdAck=true');await press();await wait('typeof window.releaseAck==="function"');
   assert(await ev('window.sentWithSameButton&&document.querySelector("#casino-cashout")===window.pressedCashout&&window.pressedCashout.disabled'));assert(await ev('window.hashesAtSend===window.hashesAtClick'),'Warm cashout must not hash during dispatch');assert.equal(await ev('window.httpCashouts.length'),0);
   await ev('(()=>{window.holdAck=false;window.releaseAck();return true;})()');await finish();
@@ -76,17 +80,41 @@ try {
   checks.push('Native WebSocket updates replace live HTTP polling; cashout sends before DOM replacement or hashing and preserves its verified payout');
   await play();assert(await ev('(()=>{const s=document.querySelector(".casino-stage");return !s.hasAttribute("data-observed-crash")&&!s.hasAttribute("data-crashed")&&getComputedStyle(s.querySelector(".casino-art")).color==="rgb(187, 246, 77)"})()'));assert.equal(await value(),0);
   await S('Page.captureScreenshot',{format:'png'}).then(r=>{mkdirSync('shots',{recursive:true});writeFileSync('shots/crash-latency-next-green.png',Buffer.from(r.data,'base64'));});
-  await wait('document.querySelector("#casino-cashout")?.getAttribute("aria-disabled")==="false"');await sleep(500);await ev('window.dropAck=true');await press();await finish();
+  await wait('document.querySelector("#casino-cashout")?.getAttribute("aria-disabled")==="false"');await wait('Number(document.querySelector(".crash-live-value").textContent.replace("×","").replace(",","."))>=1.25');await ev('window.dropAck=true');await press();await finish();
   after=await state();const second=after.casino.rounds[0],frames=await ev('window.crashFrames.filter(f=>f.type==="cashout")'),http=await ev('window.httpCashouts');assert.equal(frames.length,2);assert.equal(http.length,1);assert.deepEqual(frames[1].command,http[0]);assert(await ev('window.droppedAck'));assert(await verifyCasinoRound(second));assert.equal(after.me.cash,before.me.cash-200+first.payout+second.payout);
+  const signed=cents=>(cents>0?'+':'')+new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(cents/100);
+  const myRow=s=>s.ranking.find(row=>row.id===s.user);
+  const secondNet=second.payout-second.stake;
+  assert(secondNet>0);assert.equal(myRow(after).profit,myRow(before).profit+first.payout-first.stake+secondNet);
+  assert((await ev('document.querySelector(".casino-ranking-impact").textContent')).endsWith(signed(secondNet)));
   checks.push('Next round resets green at 0x; a lost socket acknowledgement retries exactly the same durable operation over HTTP and credits once');
   await ev('window.blockSockets=true');await play();await wait('document.querySelector("#casino-cashout")?.getAttribute("aria-disabled")==="false"');await sleep(500);await press();await finish();
   after=await state();const third=after.casino.rounds[0];assert.equal(await ev('window.crashFrames.length'),2);assert.equal(await ev('window.httpCashouts.length'),2);assert(await verifyCasinoRound(third));
   checks.push('Unavailable WebSocket still supports live HTTP updates and cashout through the existing authenticated endpoint');
   await ev('window.blockSockets=false');await play();await wait('document.querySelector("#casino-cashout")?.getAttribute("aria-disabled")==="false"');
-  for(let i=0;i<80&&await value()<1.4;i++)await sleep(100);await ev('window.holdLive=true');await sleep(300);const confirmed=await value();await sleep(2700);assert.equal(await value(),confirmed);assert(confirmed<1.86);assert(await ev('document.querySelector(".crash-status").textContent.includes("último valor confirmado")'));
+  await wait('Number(document.querySelector(".crash-live-value").textContent.replace("×","").replace(",","."))>=1');
+  const delayed=await ev(`new Promise(resolve=>{
+   window.afterRunningSample=()=>{
+    window.afterRunningSample=null;window.holdLive=true;
+    const sample=()=>Number(document.querySelector(".crash-live-value").textContent.replace("×","").replace(",","."));
+    const values=[sample()];
+    for(const delay of [100,240,375])setTimeout(()=>{values.push(sample());if(delay===375)resolve(values);},delay);
+   };
+  })`);
+  assert(delayed.every((v,i)=>i===0||v>delayed[i-1]),'Multiplier must keep moving between delayed packets: '+delayed);
+  checks.push('Visible multiplier keeps increasing during a 375ms gap in live updates');
+  await sleep(1250);const confirmed=await value();await sleep(1000);assert.equal(await value(),confirmed);assert(confirmed<1.86);assert(await ev('document.querySelector(".crash-status").textContent.includes("último valor confirmado")'));
   await ev('window.holdLive=false');await finish();after=await state();const fourth=after.casino.rounds[0];assert.equal(fourth.reason,'crash');assert.equal(fourth.outcome.point,186);assert.equal(fourth.payout,0);assert(await verifyCasinoRound(fourth));
   checks.push('Stalled socket plus failed live HTTP stays at the last confirmed value, then resynchronizes to the exact committed crash without overshoot');
+  const net=[first,second,third,fourth].reduce((sum,round)=>sum+round.payout-round.stake,0);
+  assert.equal(myRow(after).profit-myRow(before).profit,net);
+  assert.equal(myRow(after).byMode.casino-myRow(before).byMode.casino,net);
+  assert((await ev('document.querySelector(".casino-ranking-impact").textContent')).endsWith(signed(-fourth.stake)));
+  await click('.mobile-nav [data-view=league]');
+  const visibleProfit=await ev('document.querySelector(".ranking-row.is-you .ranking-profit strong").textContent');
+  assert.equal(visibleProfit,(myRow(after).profit===0?'+':'')+signed(myRow(after).profit));
+  checks.push('Visible league row counts net Crash returns, including a winning cashout retried after a lost reply and a full stake loss');
   const db=new DatabaseSync(join(temp,'db/bancada.sqlite')),raw=JSON.parse(db.prepare('SELECT body FROM app WHERE id=1').get().body);db.close();assert.equal(raw.ledger.filter(l=>l.kind==='casino-stake').length,4);assert.equal(raw.ledger.filter(l=>l.kind==='casino-payout').length,[first,second,third].filter(r=>r.payout>0).length);
   const diagnostics=await ev('(await import("/crash-metrics.js")).crashMetrics.summary()');assert(diagnostics.samples.length<=100);assert(diagnostics.samples.some(s=>s.stage==='dispatch'&&s.transport==='socket'));assert(diagnostics.samples.some(s=>s.stage==='storage_wait'));assert(diagnostics.samples.some(s=>s.stage==='roundtrip'&&s.transport==='http-fallback'));
-  assert.deepEqual(errors,[]);const result={checks,errors,diagnostics};writeFileSync('/tmp/betclica-latency-browser-results.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
+  assert.deepEqual(errors,[]);const result={checks,errors,diagnostics,delayedMultipliers:delayed};writeFileSync('/tmp/betclica-latency-browser-results.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 }finally{ws?.close();chrome.kill();server.kill();await sleep(500);rmSync(temp,{recursive:true,force:true});}

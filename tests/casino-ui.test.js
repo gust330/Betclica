@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {execFileSync} from 'node:child_process';
 import {casinoArt,casinoHistory,casinoView,mountCasino,casinoAction,casinoForm,resetCasino} from '../public/casino-ui.js';import {createDemo,execute,snapshot} from '../src/engine.js';import {upgradeState} from '../src/leagues.js';
-import {crashTime} from '../public/crash-rules.js';
+import {crashMultiplier,crashTime} from '../public/crash-rules.js';
 import {createHash} from 'node:crypto';
 import {casinoRandom,resolveCasinoCrash} from '../src/casino.js';
 import {drawCrash} from '../public/crash-rules.js';
@@ -25,8 +25,33 @@ function liveFixture(t,round={}){
  return {ctx,d,stage,html:()=>html,text:()=>element('.crash-live-value').textContent,quote:()=>element('strong').textContent,status:()=>element('.crash-status').textContent,advance:ms=>{elapsed+=ms;frame();},async poll(){t.mock.timers.tick(250);await Promise.resolve();await Promise.resolve();}};
 }
 test('a delayed running update cannot display 2x past a hidden 1.86x crash',t=>{
- const f=liveFixture(t);assert.equal(f.text(),'1,85×');f.advance(1200);
+ const f=liveFixture(t);assert(parseFloat(f.text().replace(',','.'))<=1.85);f.advance(1600);
  assert.equal(f.text(),'1,85×','Stop at the last confirmed running time while waiting for the server');
+});
+test('the live multiplier advances between irregular confirmations without passing the latest sample',async t=>{
+ const f=liveFixture(t),initial=f.d.casino.running.serverNow;
+ let serverNow=initial;
+ f.ctx.api=async()=>({round:{...f.d.casino.running,serverNow}});
+ const hundredths=()=>Math.round(Number(f.text().replace('×','').replace(',','.'))*100);
+ // A slow reply followed by a burst leaves a longer gap before the next poll.
+ for(const gap of [240,200,160,200,180]){
+  f.advance(gap);serverNow+=gap;await f.poll();
+ }
+ const horizon=serverNow;
+ for(let i=0;i<5;i++){
+  const previous=hundredths();f.advance(75);
+  assert(hundredths()>previous,'Multiplier froze between routine updates');
+  assert(crashTime(f.d.casino.running.startedAt,hundredths())<=horizon);
+ }
+});
+test('a confirmed launch enables cashout immediately while the buffered graph is still at zero',async t=>{
+ const startedAt=1000000,f=liveFixture(t,{startedAt,serverNow:startedAt-100});
+ let commands=0;
+ f.ctx.command=async()=>{commands++;throw new Error('test connection failure');};
+ await casinoAction('casinoCashout',{},f.ctx);assert.equal(commands,0);
+ f.ctx.api=async()=>({round:{...f.d.casino.running,serverNow:startedAt+40}});
+ await f.poll();f.advance(16);assert.equal(f.text(),'0,00×');
+ await casinoAction('casinoCashout',{},f.ctx);assert.equal(commands,1);
 });
 test('cashout pins its pending amount while confirmed game animation continues',async t=>{
  const f=liveFixture(t);let reject;f.ctx.command=()=>new Promise((_,no)=>{reject=no;});
@@ -46,11 +71,14 @@ test('cashout dispatches immediately and updates pending controls without render
 test('fresh confirmations interpolate forward, ignore older samples and visibly pause when stale',async t=>{
  const f=liveFixture(t),original=f.d.casino.running.serverNow;
  f.ctx.api=async()=>({round:{...f.d.casino.running,serverNow:original+500}});
- await f.poll();assert.equal(f.text(),'1,85×');f.advance(250);
- const intermediate=f.text();assert.notEqual(intermediate,'1,85×');f.advance(250);
+ const start=f.text();await f.poll();assert.equal(f.text(),start);f.advance(250);
+ const intermediate=f.text();assert.notEqual(intermediate,start);f.advance(250);
  const confirmed=f.text();assert.notEqual(confirmed,intermediate);
  f.ctx.api=async()=>({round:{...f.d.casino.running,serverNow:original-500}});
- await f.poll();f.advance(2000);assert.equal(f.text(),confirmed);assert.match(f.status(),/último valor confirmado/);
+ await f.poll();f.advance(2000);
+ const expected=crashMultiplier(f.d.casino.running.startedAt,original+500)/100;
+ assert.equal(f.text(),expected.toFixed(2).replace('.',',')+'×');
+ const last=f.text();f.advance(500);assert.equal(f.text(),last);assert.match(f.status(),/último valor confirmado/);
 });
 test('a verified cashout continues locally, survives remounts and skips without changing its payout',async t=>{
  const id='timing-test',clientSeed='ab'.repeat(32);let serverSeed,outcome;

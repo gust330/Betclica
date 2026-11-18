@@ -26,15 +26,18 @@ export function crashMultiplier(startedAt, now,version=CRASH_VERSION) {
   return value;
 }
 
-export function drawCrash(integer) {
+export function drawCrash(integer, {revealed = false} = {}) {
   // Reaching n requires surviving a fair (n-1)/n step. The product telescopes
   // to P(reach n)=100/n, exactly, for EVERY cent of multiplier, not just presets.
-  // Consume the whole ladder even after a failure. A short response must not
-  // hint at an early crash before the player chooses whether to cash out.
+  // While the outcome is secret, every draw takes the full number of steps.
+  // Receipt verification can stop as soon as it independently finds the crash.
   let point = CRASH_MAX + 1;
   for (let n = 101; n <= CRASH_MAX; n++) {
     const failed = integer(n) === 0;
-    if (failed && point === CRASH_MAX + 1) point = n;
+    if (failed && point === CRASH_MAX + 1) {
+      point = n;
+      if (revealed) break;
+    }
   }
   return {point};
 }

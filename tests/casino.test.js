@@ -31,6 +31,8 @@ function liveCommand(s,auto=0,min=200,max=10001,version=CRASH_VERSION){
 test('live Crash has exact 100/n survival at every cashout cent, and integer clock boundaries agree',()=>{
  for(const point of [101,125,173,200,777,10000,10001]){
   let expected=101;const outcome=drawCrash(n=>{assert.equal(n,expected++);return n===point?0:1;});assert.equal(outcome.point,point);assert.equal(expected,10001,'Every draw consumes the complete ladder, without revealing an early failure by work count');
+  let steps=0;const replay=drawCrash(n=>{steps++;return n===point?0:1;},{revealed:true});
+  assert.deepEqual(replay,outcome);assert.equal(steps,Math.min(point,CRASH_MAX)-100);
  }
  // Product from k=101..n of (k-1)/k telescopes to 100/n.
  let numerator=1n,denominator=1n;const gcd=(a,b)=>b?gcd(b,a%b):a;

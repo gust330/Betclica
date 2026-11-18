@@ -30,6 +30,9 @@ export async function checkCasino({S,ev,wait,click,fill,checks,group}){
   }
   await wait('document.querySelector(".casino-stage")?.dataset.phase==="result"');
   const after=await state(),record=after.casino.rounds[0];assert.equal(record.game,g.id);assert(await verifyCasinoRound(record,before.casino.active.commitment));assert.equal(after.me.cash,previous-100+record.payout);profit+=record.payout-100;assert.equal(after.me.byMode.casino,profit);previous=after.me.cash;
+  const row=after.ranking.find(user=>user.id===after.user),prior=before.ranking.find(user=>user.id===before.user);
+  assert.equal(row.profit-prior.profit,record.payout-record.stake);assert.equal(row.byMode.casino-prior.byMode.casino,record.payout-record.stake);
+  assert(await ev('!!document.querySelector(".casino-ranking-impact")'));
   await click('[data-action=casinoProof][data-round="'+record.id+'"]');await click('[data-action=casinoVerify]');await wait('document.querySelector(".casino-proof-status").innerText.includes("Verificado")');await click('[data-action=close]');
   assert(await ev('document.documentElement.scrollWidth<=innerWidth+1'));if(g.id==='plinko')assert.equal(await ev('document.querySelectorAll(".plinko-returns li").length'),9);await click('[data-action=casinoBack]');assert.equal(await ev('document.activeElement.dataset.game'),g.id);
  }
