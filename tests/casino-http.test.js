@@ -10,7 +10,7 @@ async function fixture(t){
  const command=(c,user='u1')=>call('/api/command',{group:group.id,season:1,...c,operation:c.operation||{id:randomUUID(),createdAt:Date.now()}},user);
  const prepare=async()=>{const r=await command({type:'casinoPrepare'});assert.equal(r.status,200);return r.body.result;};
  const play=round=>({type:'casinoPlay',game:'coin',settings:{side:'heads'},stake:1000,round:round.id,commitment:round.commitment,clientSeed:'ab'.repeat(32)});
- return {store,group,call,command,prepare,play};
+ return {store,group,call,command,prepare,play,base,token:tokens.u1};
 }
 test('authenticated casino shares wallet/rank and does not expose future or another player seeds',async t=>{
  const f=await fixture(t),round=await f.prepare();assert(!Object.hasOwn(round,'serverSeed'));
@@ -38,6 +38,47 @@ test('live Crash HTTP reserves once, hides its point, resumes on another read an
  assert.equal(peer.status,200);assert.deepEqual(peer.body.ranking.map(row=>[row.id,row.profit]),[['u2',0],['u1',-500]]);
  assert.equal(peer.body.ranking[1].byMode.casino,-500);assert.equal(peer.body.me.cash,100000);
  const raw=await f.store.read();assert.equal(raw.ledger.filter(l=>l.kind==='casino-stake').length,1);assert.equal(raw.ledger.filter(l=>l.kind==='casino-payout').length,1);
+});
+test('a complete pre-crash request keeps its server arrival time across a delayed wallet lock',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});
+ const f=await fixture(t),prepared=await f.prepare();
+ const started=await f.command({...f.play(prepared),type:'casinoCrashStart',game:'crash',settings:{auto:0},rulesVersion:3});
+ assert.equal(started.status,200);
+ const round=(await f.store.read()).casinoRounds.find(r=>r.id===prepared.id);
+ const point=Math.min(round.outcome.point,10000),arrival=crashTime(round.startedAt,point)-1;
+ t.mock.timers.setTime(arrival);
+ const mutate=f.store.mutate.bind(f.store);
+ t.mock.method(f.store,'mutate',async(...args)=>{t.mock.timers.setTime(arrival+600);return mutate(...args);});
+ const cmd={type:'casinoCrashCashout',round:round.id,operation:{id:randomUUID(),createdAt:arrival},decisionAt:0};
+ const accepted=await f.command(cmd);
+ assert.equal(accepted.status,200);assert.equal(accepted.body.result.reason,'manual');
+ assert.equal(accepted.body.result.decisionAt,arrival);assert.equal(accepted.body.result.cashout,point-1);
+ assert(await verifyCasinoRound(accepted.body.result));
+ const replay=await f.command(cmd);assert.deepEqual(replay.body.result,accepted.body.result);
+ assert.equal(replay.body.state.me.cash,accepted.body.state.me.cash);
+});
+test('opening a request before the crash cannot reserve an early cashout for an unfinished body',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1900000000000});
+ const f=await fixture(t),prepared=await f.prepare();
+ await f.command({...f.play(prepared),type:'casinoCrashStart',game:'crash',settings:{auto:0},rulesVersion:3});
+ const round=(await f.store.read()).casinoRounds.find(r=>r.id===prepared.id);
+ const due=crashTime(round.startedAt,Math.min(round.outcome.point,10000));
+ t.mock.timers.setTime(due-1);
+ const gated=Promise.withResolvers(),query=f.store.db.query.bind(f.store.db);
+ t.mock.method(f.store.db,'query',async(...args)=>{
+  const result=await query(...args);gated.resolve();return result;
+ });
+ const cmd={type:'casinoCrashCashout',group:f.group.id,round:round.id,season:1,decisionAt:due-1,operation:{id:randomUUID(),createdAt:due-1}};
+ const req=http.request(f.base+'/api/command',{method:'POST',headers:{origin:f.base,cookie:'betclica='+f.token,'x-bancada-client':'web','content-type':'application/json'}});
+ const response=new Promise((resolve,reject)=>{
+  req.on('error',reject);req.on('response',async res=>{try{let raw='';for await(const chunk of res)raw+=chunk;resolve(JSON.parse(raw));}catch(error){reject(error);}});
+ });
+ req.write(JSON.stringify(cmd).slice(0,-1));
+ await gated.promise;t.mock.timers.setTime(due);req.end('}');
+ const {result}=await response;
+ assert.equal(result.decisionAt,due);
+ assert.equal(result.reason,round.outcome.point>10000?'auto':'crash');
+ assert(await verifyCasinoRound(result));
 });
 test('a passive receipt read settles a disconnected Crash at its recorded due time, once',async t=>{
  t.mock.timers.enable({apis:['Date'],now:1900000000000});const f=await fixture(t),prepared=await f.prepare(),command={...f.play(prepared),type:'casinoCrashStart',rulesVersion:3,game:'crash',settings:{auto:125}};

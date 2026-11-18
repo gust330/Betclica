@@ -97,7 +97,7 @@ export function snapshot(s,user,group) {
   const chatAuthors=new Set(s.messages.filter(m=>m.group===group).map(m=>m.user));
   return {user,group:{...g,members:activeMembers(s,g),history,invite:g.host===user?g.invite:undefined},groups:s.groups.filter(g=>g.members.includes(user)).map(g=>({id:g.id,name:g.name,members:activeMembers(s,g),host:g.host,season:g.season,demo:g.demo})),users:s.users.filter(u=>g.members.includes(u.id)||u.deletedAt&&chatAuthors.has(u.id)).map(visibleUser),awards:(s.awards||[]).filter(a=>a.group===group),me:ranking.find(u=>u.id===user),ranking,events:s.events.filter(e=>Boolean(e.demo)===Boolean(g.demo)), casino:casinoSnapshot(s,user,g),bets:recent.bets,challenges:recent.challenges,pools:recent.pools.map(p=>visiblePool(s,p,user)),activityPages:Object.fromEntries(Object.entries(pages).map(([type,page])=>[type,page.activityPage])),...messagePage(s,user,group),...ledgerPage(s,user,group),votes:s.votes.filter(v=>v.group===group),promotion:promotionFor(g),boostUsed:s.boosts.includes(promotionKey(g,user)),feed:s.feed};
 }
-export function execute(s,user,c) {
+export function execute(s,user,c,receivedAt) {
   const g=member(s,user,c.group); const group=c.group;
   if(['bet','challenge','accept','pool','enter','rescue','casinoPrepare','casinoPlay','casinoCrashStart'].includes(c.type)) active(g);
   fail((c.legs===undefined||Array.isArray(c.legs))&&(c.events===undefined||Array.isArray(c.events)),'Seleções inválidas.');
@@ -114,9 +114,8 @@ export function execute(s,user,c) {
     const round=(s.casinoRounds||[]).find(r=>r.id===c.round&&r.user===user&&r.group===group&&r.season===g.season&&CRASH_VERSIONS.includes(r.version));
     fail(round&&['running','settled'].includes(round.status),'Ronda Crash não encontrada.');
     if(round.status==='settled')return publicCasinoRound(round);
-    // Time is read under the same money lock. Client timestamps/multipliers
-    // never select the payout and concurrent late cashouts cannot race settlement.
-    const record=resolveCasinoCrash(round,Date.now(),true);fail(record,'A ronda ainda não arrancou.');
+    // The server timestamps a complete request; the lock chooses a single settlement.
+    const record=resolveCasinoCrash(round,receivedAt??Date.now(),true);fail(record,'A ronda ainda não arrancou.');
     finishCasinoCrash(s,round,record);
     prepareCasino(s,user,g);return publicCasinoRound(round);
   }

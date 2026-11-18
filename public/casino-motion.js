@@ -1,8 +1,8 @@
 import {CRASH_CLOCK_MS,CRASH_MAX,crashTime,crashMultiplier} from './crash-rules.js';
 // Game motion explains a settled draw. It never selects or changes an outcome.
-export function crashContinuation(record,elapsed=0){
+export function crashContinuation(record,elapsed=0,from=record.finishedAt){
   const endAt=crashTime(record.startedAt,Math.min(record.outcome.point,CRASH_MAX),record.version);
-  const now=Math.min(endAt,record.finishedAt+Math.max(0,elapsed)),done=now>=endAt;
+  const now=Math.min(endAt,from+Math.max(0,elapsed)),done=now>=endAt;
   return {now,done,crashed:done&&record.outcome.point<=CRASH_MAX,value:crashMultiplier(record.startedAt,now,record.version)};
 }
 export function crashScene(startedAt,now,value,version=3,markedAt){

@@ -75,7 +75,19 @@ try {
   assert.equal(await ev('window.groupReads'),refreshReads,'A healthy round must not wait on a general ranking refresh');
   await ev('window.holdAck=true');await press();await wait('typeof window.releaseAck==="function"');
   assert(await ev('window.sentWithSameButton&&document.querySelector("#casino-cashout")===window.pressedCashout&&window.pressedCashout.disabled'));assert(await ev('window.hashesAtSend===window.hashesAtClick'),'Warm cashout must not hash during dispatch');assert.equal(await ev('window.httpCashouts.length'),0);
-  await ev('(()=>{window.holdAck=false;window.releaseAck();return true;})()');await finish();
+  // Sample while the command reply is withheld. The settled-round stream can
+  // carry the verified outcome first, while the wallet command remains pending.
+  const pendingValues=await ev(`(async()=>{
+   const values=[];
+   for(let i=0;i<4;i++){
+    await new Promise(resolve=>setTimeout(resolve,120));
+    values.push(Number(document.querySelector(".crash-live-value").textContent.replace("×","").replace(",",".")));
+   }
+   return values;
+  })()`);
+  assert(pendingValues.every((v,i)=>i===0||v>pendingValues[i-1]),'Graph stalled after cashout: '+pendingValues);
+  const beforeAck=await value();
+  await ev('(()=>{window.holdAck=false;window.releaseAck();return true;})()');await wait('document.querySelector(".casino-stage")?.dataset.phase==="watching"');assert(await value()>=beforeAck,'The acknowledgement rewound the graph');await finish();
   let after=await state();const first=after.casino.rounds[0];assert.equal(first.reason,'manual');assert(await verifyCasinoRound(first));assert.equal(after.me.cash,before.me.cash-100+first.payout);assert(await ev('document.querySelector(".casino-stage").hasAttribute("data-observed-crash")'));
   checks.push('Native WebSocket updates replace live HTTP polling; cashout sends before DOM replacement or hashing and preserves its verified payout');
   await play();assert(await ev('(()=>{const s=document.querySelector(".casino-stage");return !s.hasAttribute("data-observed-crash")&&!s.hasAttribute("data-crashed")&&getComputedStyle(s.querySelector(".casino-art")).color==="rgb(187, 246, 77)"})()'));assert.equal(await value(),0);
@@ -116,5 +128,5 @@ try {
   checks.push('Visible league row counts net Crash returns, including a winning cashout retried after a lost reply and a full stake loss');
   const db=new DatabaseSync(join(temp,'db/bancada.sqlite')),raw=JSON.parse(db.prepare('SELECT body FROM app WHERE id=1').get().body);db.close();assert.equal(raw.ledger.filter(l=>l.kind==='casino-stake').length,4);assert.equal(raw.ledger.filter(l=>l.kind==='casino-payout').length,[first,second,third].filter(r=>r.payout>0).length);
   const diagnostics=await ev('(await import("/crash-metrics.js")).crashMetrics.summary()');assert(diagnostics.samples.length<=100);assert(diagnostics.samples.some(s=>s.stage==='dispatch'&&s.transport==='socket'));assert(diagnostics.samples.some(s=>s.stage==='storage_wait'));assert(diagnostics.samples.some(s=>s.stage==='roundtrip'&&s.transport==='http-fallback'));
-  assert.deepEqual(errors,[]);const result={checks,errors,diagnostics,delayedMultipliers:delayed};writeFileSync('/tmp/betclica-latency-browser-results.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
+  assert.deepEqual(errors,[]);const result={checks,errors,diagnostics,pendingMultipliers:pendingValues,delayedMultipliers:delayed};writeFileSync('/tmp/betclica-latency-browser-results.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 }finally{ws?.close();chrome.kill();server.kill();await sleep(500);rmSync(temp,{recursive:true,force:true});}

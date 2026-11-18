@@ -70,7 +70,7 @@ export async function createApplication({env=process.env,store:providedStore,def
  async function maintenance(){await auth.pruneLimits();await store.mutate(s=>{expireChallenges(s);expireUnresolved(s);expireCasino(s);pruneOperations(s);});}
  const allowedOrigins=req=>new Set(production?[req.headers.host===new URL(origin).host?origin:'https://'+env.VERCEL_URL]:[origin,`http://localhost:${port}`,`http://127.0.0.1:${port}`]);
  const allowsOrigin=req=>allowedOrigins(req).has(req.headers.origin);
- async function handler(req,res){
+ async function handler(req,res,{onCashoutCommitted}={}){
   let state;const started=performance.now(),timings={};
   if(req.url.startsWith('/api/casino/'))res.crashTiming={started,values:timings};
   async function mutate(fn){const begin=performance.now(),r=await store.mutate(fn,undefined,timings);timings.mutation=performance.now()-begin;state=r.state;return r.result;}
@@ -87,12 +87,21 @@ export async function createApplication({env=process.env,store:providedStore,def
  try{
  const url=new URL(req.url,origin);
  if(production&&req.headers.host!==new URL(origin).host&&['GET','HEAD'].includes(req.method)&&(url.pathname==='/'||url.pathname==='/index.html'||url.pathname.startsWith('/auth/')))return redirect(res,origin+url.pathname+url.search);
- // Each invocation reads fresh state after canonical OAuth redirects; mutations reload and lock wallet changes.
- state=await store.read();timings.state_read=performance.now()-started;
+ // Timestamp only a complete command body. Headers, operation metadata and
+ // client clocks cannot reserve an earlier cashout. Authentication, rate gates
+ // and the transaction still run before any decision is accepted.
+ const isCommand=req.method==='POST'&&url.pathname==='/api/command';
+ let commandBody,receivedAt;
+ if(isCommand){
+  if(req.headers['x-bancada-client']!=='web'||!allowsOrigin(req))return json(res,403,{error:'Origem não autorizada.'});
+  commandBody=body(req).then(value=>({value,at:Date.now()}),error=>({error}));
+ }else{
+  state=await store.read();timings.state_read=performance.now()-started;
+ }
  if(url.pathname==='/api/cron'){if(req.method!=='GET'||!env.CRON_SECRET||!secureEqual(req.headers.authorization,`Bearer ${env.CRON_SECRET}`))return json(res,401,{error:'Não autorizado.'});const outcome=await syncFeed();return json(res,outcome.ok?200:503,outcome);}
 if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1');return json(res,200,{ok:true,service:'Betclica'});}const oldToken=req.headers.cookie?.match(/(?:^|; )betclica=([a-f0-9]{64})(?:;|$)/)?.[1];const authStart=performance.now();let session=await auth.session(oldToken);timings.auth=performance.now()-authStart;
  if(demoAllowed&&env.BETCLICA_AUTO_DEMO==='1'&&!session&&url.pathname.startsWith('/api/')){const token=await auth.createSession('u1',true);res.setHeader('Set-Cookie',cookie(token));session=await auth.session(token);}
- if(session&&!state.users.some(u=>u.id===session.user&&!u.deletedAt)){await auth.logout(oldToken);res.setHeader('Set-Cookie','betclica=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(production?'; Secure':''));session=null;}
+ if(session&&!isCommand&&!state.users.some(u=>u.id===session.user&&!u.deletedAt)){await auth.logout(oldToken);res.setHeader('Set-Cookie','betclica=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'+(production?'; Secure':''));session=null;}
  if(session&&req.method==='GET'&&needsCasinoExpiry(state))await mutate(s=>expireCasino(s));
  if(req.method==='GET'&&url.pathname==='/auth/google'){
   if(!config().google)throw new Error('Google não configurado.');await auth.rate('google:'+clientIP,20,3600000);const g=await auth.googleStart();res.setHeader('Set-Cookie',`google_state=${g.state}; HttpOnly; SameSite=Lax; Path=/auth; Max-Age=600${production?'; Secure':''}`);
@@ -124,7 +133,16 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
   }
   if(req.method!=='POST')return json(res,405,{error:'Método não permitido.'});
   if(req.headers['x-bancada-client']!=='web'||!allowsOrigin(req))return json(res,403,{error:'Origem não autorizada.'});
-  const rateStart=performance.now();await auth.rate('request:'+clientIP,240,60000);const c=await body(req);timings.request_gate=performance.now()-rateStart;if(c.type==='casinoCrashCashout')res.crashTiming={started,values:timings,cashout:true};
+  const rateStart=performance.now();
+  await auth.rate('request:'+clientIP,240,60000);
+  let c;
+  if(isCommand){
+   const parsed=await commandBody;
+   if(parsed.error)throw parsed.error;
+   c=parsed.value;receivedAt=parsed.at;
+  }else c=await body(req);
+  timings.request_gate=performance.now()-rateStart;
+  if(c.type==='casinoCrashCashout')res.crashTiming={started,values:timings,cashout:true};
   if(url.pathname==='/api/auth/email'){if(!config().email)throw new Error('O serviço de email ainda não está configurado.');const request=await auth.requestCode(c.email,clientIP);return json(res,200,{request});}
   if(url.pathname==='/api/auth/verify'){await auth.rate('verify:'+clientIP,30,600000);const email=await auth.verifyCode(c.request,c.code);await login(res,oldToken,await accountFor(email),false);return json(res,200,{ok:true});}
   if(url.pathname==='/api/auth/demo'){if(!demoAllowed)throw new Error('Demonstração desativada.');await login(res,oldToken,'u1',true);return json(res,200,{ok:true});}
@@ -139,8 +157,10 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
   if(url.pathname==='/api/groups/season'){const g=await mutate(s=>startNextSeason(s,session.user,c.group,c));return json(res,200,{group:g.id});}
   if(url.pathname==='/api/command'){
    if(['casinoPrepare','casinoPlay','casinoCrashStart','casinoCrashCashout'].includes(c.type))await auth.rate('casino:'+session.user,120,60000);
-   const result=await mutate(s=>{accountForId(s,session.user);return executeOnce(s,session.user,c,()=>{
+   const result=await mutate(s=>{
+    accountForId(s,session.user);
     const g=s.groups.find(g=>g.id===c.group);if(!g||!g.members.includes(session.user)||!!g.demo!==!!session.demo)throw new Error('Liga não encontrada.');
+    return executeOnce(s,session.user,c,()=>{
     if(!Number.isSafeInteger(c.season)||c.season<1)throw Object.assign(new Error('Atualiza a página antes de confirmar a época.'),{status:400,reason:'season_required',retryable:false});
     if(c.season!==g.season)throw Object.assign(new Error('A época mudou. Atualiza os dados e revê a ação antes de confirmar.'),{status:409,reason:'season_changed',retryable:false});
     if(!g.demo&&c.type==='bet'&&Array.isArray(c.legs))for(const leg of c.legs){
@@ -148,8 +168,9 @@ if(req.method==='GET'&&url.pathname==='/healthz'){await store.db.query('SELECT 1
      if(!feedConfig.extendedMarkets)throw new Error('Novas entradas nestes mercados estão desativadas. As apostas aceites continuam a liquidar.');
      if(leg.marketVersion!==1)throw Object.assign(new Error('Atualiza a página para confirmar este tipo de mercado.'),{status:409,reason:'market_version',retryable:false});
     }
-    expireChallenges(s);return execute(s,session.user,c);
+    expireChallenges(s);return execute(s,session.user,c,receivedAt);
    });});
+   if(c.type==='casinoCrashCashout')onCashoutCommitted?.(result);
    const snapshotStart=performance.now(),next=getSnapshot(session,c.group);timings.snapshot=performance.now()-snapshotStart;return json(res,200,{result,state:next});
   }
   if(url.pathname==='/api/demo/settle'){if(!demoAllowed||!session.demo||!state.events.find(e=>e.id===c.event)?.demo)throw new Error('Simulação indisponível.');await mutate(s=>settle(s,c.event,c.result));return json(res,200,{ok:true});}

@@ -28,10 +28,13 @@ test('Crash channel admits only same-origin authenticated owners and never sends
  assert.equal((await f.frame(c,m=>m.requestId==='wrong-round')).status,400);assert.equal((await f.store.read()).wallets[f.group.id].u1.cash,99000);
 });
 test('concurrent socket/HTTP cashout and a cold replay settle and credit once with verifiable proofs',async t=>{
- const f=await fixture(t),c=await f.open();await f.frame(c,m=>m.type==='round');t.mock.timers.setTime(crashTime(f.running.startedAt,50));
+ const f=await fixture(t,{interval:10000}),c=await f.open();await f.frame(c,m=>m.type==='round');t.mock.timers.setTime(crashTime(f.running.startedAt,50));
  const command={type:'casinoCrashCashout',group:f.group.id,round:f.prepared.id,season:1,operation:{id:randomUUID(),createdAt:Date.now()},multiplier:10000,decisionAt:0};
  c.socket.send(JSON.stringify({type:'cashout',requestId:'exit',command}));const httpResult=await f.command(command),ack=await f.frame(c,m=>m.requestId==='exit');
  assert.equal(ack.status,200);assert.equal(httpResult.status,200);assert.equal(ack.body.result.cashout,50);assert.equal(ack.body.state.me.cash,99500);assert(await verifyCasinoRound(ack.body.result,f.prepared.commitment,f.start));
+ const receipt=c.frames.find(m=>m.type==='round'&&m.body.round.status==='settled');
+ assert(receipt);assert(c.frames.indexOf(receipt)<c.frames.indexOf(ack));
+ assert(!receipt.body.state);assert.deepEqual(receipt.body.round,ack.body.result);
  const cold=await createApplication({store:f.store,env:{NODE_ENV:'test',PUBLIC_ORIGIN:f.base,AUTH_SECRET:'test-only-crash-channel-secret-12345678',ALLOW_DEMO:'0'}}),replay=await f.command(command,'u1',cold);
  assert.equal(replay.body.state.me.cash,99500);assert.equal(replay.body.result.id,ack.body.result.id);
  const s=await f.store.read();assert.equal(s.ledger.filter(l=>l.kind==='casino-stake').length,1);assert.equal(s.ledger.filter(l=>l.kind==='casino-payout').length,1);
