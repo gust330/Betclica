@@ -1,3 +1,4 @@
+import {maxReturn as solarMax,SOLARIS_VERSION} from '../public/solaris.js';
 import { randomUUID } from 'node:crypto';
 import {prepareCasino,resolveCasinoRound,publicCasinoRound,casinoSnapshot,startCasinoCrash,resolveCasinoCrash,casinoCrashDue} from './casino.js';
 import {CRASH_VERSIONS} from '../public/crash-rules.js';
@@ -122,8 +123,8 @@ export function execute(s,user,c,receivedAt) {
   if(c.type==='casinoPlay'){
     stakeValid(c.stake);fail(c.stake<=s.wallets[group][user].cash,'Saldo insuficiente.');
     // Reject an unsafe balance before drawing, independently of win or loss.
-    // The public catalogue's maximum selectable return is Crash at 100x.
-    fail(Number.isSafeInteger(s.wallets[group][user].cash-c.stake+c.stake*100),'Saldo fora do limite suportado.');
+    const maxReturn=c.game==='slots'&&c.rulesVersion===SOLARIS_VERSION?solarMax:100;
+    fail(Number.isSafeInteger(s.wallets[group][user].cash-c.stake+c.stake*maxReturn),'Saldo fora do limite suportado.');
     const {round,record}=resolveCasinoRound(s,user,g,c);
     fail(Number.isSafeInteger(s.wallets[group][user].cash-c.stake+record.payout),'Saldo fora do limite suportado.');
     cash(s,user,group,-c.stake,'casino-stake','Casino · '+record.game);

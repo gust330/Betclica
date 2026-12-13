@@ -1,0 +1,699 @@
+.standings,
+.club-chat,
+.my-history,
+.casino-lounge,
+.casino-game-page,
+.social-room {
+  container-type: inline-size;
+  min-width: 0;
+}
+.room-heading,
+.table-title,
+.winners header,
+.post-content header,
+.thread-head,
+.paper header,
+.duel header,
+.pot header,
+.participants,
+.team-tools button,
+.table-title h2,
+.duel-players,
+.paper footer,
+.pick-line,
+.club-banner button,
+.pot header span,
+.paper header span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.room-heading,
+.table-title,
+.winners header,
+.thread-head,
+.duel header,
+.pot header,
+.pick-line {
+  justify-content: space-between;
+}
+.room-heading {
+  margin: 4px 0 24px;
+}
+.room-heading h1 {
+  font-size: clamp(2rem, 7cqw, 4rem);
+}
+.room-heading .action {
+  flex: none;
+}
+.room-heading p,
+.room-note,
+.empty-room p,
+.duel p,
+.pot p,
+.table-title > span,
+.post-content time,
+.placing small,
+.paper small,
+.rounds small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.room-note {
+  margin-block: 12px 20px;
+  line-height: 1.6;
+}
+.table-title {
+  margin: 30px 0 14px;
+  flex-wrap: wrap;
+}
+.table-title h2 {
+  font-size: clamp(1.1rem, 3.8cqw, 1.375rem);
+  letter-spacing: -0.03em;
+}
+.table-title h2 svg,
+.team-tools button > svg:first-child,
+.paper header svg,
+.pot header svg {
+  color: var(--lime);
+}
+.table-title select {
+  width: auto;
+  padding: 0 12px;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.view-switch {
+  background: #09090a;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  display: flex;
+  gap: 2px;
+  overflow: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  margin-bottom: 20px;
+  box-shadow: inset 0 1px 5px #0006;
+}
+.view-switch button {
+  min-height: 44px;
+  padding-inline: 16px;
+  flex: 1 0 auto;
+  color: var(--muted);
+  border-radius: 12px;
+  font-size: 0.875rem;
+}
+.view-switch [aria-pressed='true'] {
+  color: var(--lime);
+  background: linear-gradient(#303132, #222224);
+  box-shadow:
+    inset 0 1px 0 #fff2,
+    0 1px 4px #0009;
+}
+.view-switch button:focus-visible {
+  outline-offset: -3px;
+}
+.team-tools button {
+  width: 100%;
+  min-height: 54px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.team-tools button:last-child {
+  border: 0;
+}
+.team-tools button > svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+  width: 16px;
+}
+.team-tools button span,
+.placing span,
+.duel-players > div,
+.duel header strong,
+.participants,
+.pot,
+.paper,
+.rounds button,
+.winners {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.winners,
+.balance-banner,
+.club-banner {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  overflow: hidden;
+}
+.winners {
+  background:
+    linear-gradient(#0b100de0, #151a1566 60%, #0d120aab),
+    url('/assets/estadio.webp') center 65% / cover;
+}
+.winners header {
+  font-size: 0.8125rem;
+  padding: 8px 20px;
+}
+.winners header button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.winners header svg {
+  width: 16px;
+}
+.podium-stage {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 3px;
+  margin: 6px auto 0;
+  max-width: 660px;
+}
+.medallist {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: 30%;
+  font-size: clamp(0.75rem, 2cqw, 1rem);
+  text-shadow: 0 1px 3px #000;
+}
+.medallist strong {
+  max-width: 100%;
+  padding: 0 3px;
+}
+.medallist .avatar {
+  width: clamp(46px, 10cqw, 68px);
+  height: auto;
+  aspect-ratio: 1;
+  font-size: 1.2rem;
+  outline: 2px solid #fff3;
+  outline-offset: 3px;
+  margin: 6px 0 10px;
+  text-shadow: none;
+}
+.medallist b {
+  font: 800 2.4rem/1 var(--display);
+  width: 100%;
+  height: 64px;
+  background: linear-gradient(#343637, #19191a);
+  border-radius: 14px 14px 0 0;
+  padding-top: 10px;
+  margin-top: 8px;
+  border-top: 1px solid #fff4;
+}
+.place-2 {
+  order: -1;
+}
+.place-3 b {
+  height: 51px;
+}
+.place-1 b {
+  height: 88px;
+  background: linear-gradient(#c9ff5b, #92bf32);
+  color: #152009;
+  text-shadow: none;
+}
+.place-1 .avatar {
+  outline-color: var(--lime);
+}
+.place-1 svg {
+  color: var(--lime);
+  width: 25px;
+  height: 25px;
+}
+.placing {
+  display: grid;
+  grid-template-columns: 24px auto minmax(0, 1fr) minmax(0, auto) auto;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  min-height: 78px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 18px;
+  font-size: 0.9375rem;
+}
+.placing.self {
+  background: #bef54b0c;
+}
+.placing > b,
+.placing svg {
+  color: var(--muted);
+}
+.placing span:nth-child(4) {
+  text-align: right;
+  max-width: none;
+}
+.placing .ranking-profit strong {
+  white-space: normal;
+  font-size: inherit;
+}
+.placing small,
+.paper small,
+.paper footer strong,
+.rounds small {
+  display: block;
+  font-weight: 500;
+  margin-top: 3px;
+}
+.placing:last-child {
+  border: none;
+}
+.club-chat {
+  display: flex;
+  flex-direction: column;
+  height: clamp(435px, calc(100dvh - 155px), 1080px);
+}
+.thread {
+  border: 1px solid var(--line);
+  background: #151516;
+  border-radius: 22px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+.thread-head {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.thread-head .view-switch {
+  margin: 0;
+}
+.faces {
+  display: flex;
+  align-items: center;
+  padding-left: 9px;
+}
+.faces .avatar {
+  margin-left: -9px;
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.thread .messages {
+  padding: 12px 20px 2px;
+  min-height: 0;
+  max-height: none;
+  flex: 1;
+  gap: 8px;
+  overflow-anchor: none;
+}
+.messages > * {
+  flex: none;
+}
+.day-break {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  margin-block: 6px;
+}
+.day-break:before,
+.day-break:after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.post {
+  max-width: 88%;
+  align-items: flex-start;
+}
+.post.own {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+.post-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.post-content header {
+  font-size: 0.8125rem;
+  margin-bottom: 6px;
+}
+.post-content time {
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
+.own header,
+.own .post-actions {
+  justify-content: flex-end;
+}
+.post-text {
+  padding: 11px 16px;
+  line-height: 1.6;
+  background: var(--raised);
+  border-radius: 4px 18px 18px;
+  width: fit-content;
+  white-space: pre-wrap;
+}
+.own .post-text {
+  background: #27331d;
+  border-radius: 18px 4px 18px 18px;
+  margin-left: auto;
+}
+.post-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+.post-actions button,
+.jump-last,
+.reply-preview button,
+.chat-composer button,
+.paper footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 50%;
+  gap: 3px;
+}
+.post-actions button {
+  color: var(--muted);
+}
+.post-actions button[aria-pressed='true'] {
+  color: var(--lime);
+  background: var(--raised);
+}
+.post-actions svg {
+  width: 16px;
+}
+.post-content .shared-pick {
+  background: #101010;
+  color: var(--ink);
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  white-space: normal;
+  border: 1px solid var(--line);
+  font-size: 0.8125rem;
+}
+.shared-pick strong,
+.shared-pick b {
+  color: var(--lime);
+}
+.composer-wrap {
+  position: relative;
+}
+.jump-last {
+  position: absolute;
+  right: 20px;
+  bottom: calc(100% + 6px);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px #0009;
+}
+.thread .chat-composer {
+  background: var(--surface);
+  align-items: center;
+  padding: 12px;
+}
+.thread .chat-composer input {
+  background: #0d0d0e;
+  font-size: 1rem;
+  border-radius: 24px;
+  height: 48px;
+  min-width: 0;
+  flex: 1;
+  padding-inline: 16px;
+}
+.chat-composer button {
+  color: var(--lime-ink);
+  background: var(--lime);
+}
+.composer-wrap .reply-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 16px;
+}
+.reply-preview span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.balance-banner {
+  padding: clamp(16px, 4cqw, 34px);
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+  background:
+    linear-gradient(100deg, #181c13, #1a2211c9),
+    url('/assets/desporto.webp') center 64% / cover;
+  margin-bottom: 22px;
+}
+.balance-banner strong {
+  display: block;
+  font: 800 clamp(1.55rem, 4.7cqw, 2.4rem)/1.1 var(--display);
+  margin-top: 5px;
+}
+.balance-banner div:first-child strong {
+  font-size: clamp(2.4rem, 7.5cqw, 4rem);
+  color: var(--lime);
+}
+.balance-banner small {
+  font-size: 0.875rem;
+}
+.empty-room {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 28px 14px;
+  gap: 10px;
+  border: 1px dashed #ffffff26;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.empty-room > svg {
+  color: var(--muted);
+  width: 30px;
+  height: 30px;
+}
+.paper-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+.bet-receipt.paper,
+.duel,
+.pot {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  margin: 0;
+  box-shadow: var(--panel-shadow);
+}
+.paper header {
+  font-size: 0.8rem;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.paper time {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.paper header strong {
+  margin-left: auto;
+}
+.paper[data-status='won'] header strong,
+.participants > span {
+  color: var(--positive);
+}
+.paper[data-status='lost'] header strong {
+  color: var(--coral);
+}
+.pick-line {
+  border-block-start: 1px solid var(--line);
+  padding-block: 14px;
+}
+.pick-line b {
+  font-size: 1rem;
+  background: var(--raised);
+  padding: 6px 10px;
+  border-radius: 9px;
+}
+.paper footer {
+  padding-top: 14px;
+  border-top: 1px dashed #ffffff30;
+  color: var(--muted);
+  font-size: 0.8rem;
+  gap: 18px;
+}
+.paper footer strong {
+  color: var(--ink);
+  font-weight: 750;
+  font-size: 1.05rem;
+}
+.paper footer button {
+  background: var(--raised);
+  color: var(--lime);
+  margin-left: auto;
+}
+.duel,
+.pot {
+  margin-block: 14px;
+}
+.duel header span,
+.pot header span {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  flex: none;
+}
+.duel-players {
+  justify-content: space-around;
+  text-align: center;
+  padding: 24px 0;
+}
+.duel-players > div {
+  width: 33%;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+.duel-players > div:nth-child(2) {
+  order: 1;
+}
+.duel-players > span,
+.duel-players small {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.duel-players b,
+.pot header b {
+  display: block;
+  color: var(--lime);
+  font: 800 1.8rem var(--display);
+}
+.open-place {
+  height: 34px;
+  width: 34px;
+  border: 1px dashed #ffffff4d;
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+}
+.pot h3 {
+  margin-block: 8px;
+  font-size: 1.3rem;
+}
+.participants {
+  flex-wrap: wrap;
+  margin: 18px 0 12px;
+  font-size: 0.8125rem;
+}
+.participants .action,
+.participants > span {
+  margin-left: auto;
+}
+.pot details {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.pot summary {
+  padding: 12px 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .post-actions button:hover,
+  .view-switch button:hover,
+  .team-tools button:hover,
+  .placing:hover,
+  .rounds button:hover {
+    background: var(--raised);
+    color: var(--ink);
+  }
+}
+@media (max-width: 720px), (max-width: 1024px) and (max-height: 600px) {
+  .club-chat {
+    height: calc(100dvh - var(--dock-clearance) - var(--safe-top) - 114px);
+    min-height: 300px;
+  }
+  .view-chat:has(.slip-float) .club-chat {
+    height: calc(100dvh - var(--dock-clearance) - var(--safe-top) - 184px);
+  }
+}
+@container (max-width:530px) {
+  .room-heading {
+    margin-bottom: 14px;
+  }
+  .winners header {
+    font-size: 0.75rem;
+    padding-inline: 12px;
+  }
+  .placing {
+    grid-template-columns: 18px auto minmax(0, 1fr) minmax(0, auto);
+    gap: 8px;
+    padding: 10px;
+    font-size: 0.84rem;
+  }
+  .placing small {
+    font-size: 0.72rem;
+  }
+  .placing span:nth-child(4) {
+    max-width: 105px;
+  }
+  .placing svg {
+    display: none;
+  }
+  .medallist {
+    width: 32%;
+  }
+  .medallist .avatar {
+    font-size: 0.95rem;
+  }
+  .balance-banner div:first-child {
+    width: 100%;
+  }
+  .thread .messages {
+    padding-inline: 10px;
+  }
+  .thread-head {
+    padding: 6px 10px;
+  }
+  .thread-head .view-switch button {
+    padding-inline: 10px;
+    font-size: 0.8rem;
+  }
+  .thread-head .faces .avatar:nth-child(n + 3) {
+    display: none;
+  }
+  .post {
+    max-width: 100%;
+  }
+  .post-actions button {
+    font-size: 0.85rem;
+  }
+  .post-content {
+    width: auto;
+  }
+  .view-switch button {
+    padding-inline: 12px;
+    font-size: 0.83rem;
+  }
+  .duel-players b {
+    font-size: 1.4rem;
+  }
+  .duel header {
+    flex-wrap: wrap;
+  }
+  .paper footer {
+    gap: 10px;
+  }
+}
+
+@media (max-width: 720px) {
+  .view-chat .page-footer {
+    margin-top: 40px;
+  }
+}

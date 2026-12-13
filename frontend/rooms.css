@@ -1,0 +1,572 @@
+.access {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  min-height: 100svh;
+}
+.entry-art {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: clamp(28px, 4vw, 70px);
+  gap: 120px;
+  background:
+    linear-gradient(#0005, transparent 35%, #0001 50%, #000c),
+    url('/assets/desporto.webp') center 53% / cover;
+}
+.entry-art .wordmark {
+  gap: 10px;
+}
+.entry-art .wordmark span {
+  font-size: 2.6rem;
+}
+.entry-art .wordmark img {
+  width: 46px;
+  height: 44px;
+}
+.entry-caption {
+  font: 800 clamp(4rem, 7.6vw, 9rem)/0.87 var(--display);
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+}
+.entry-caption span {
+  display: block;
+}
+.entry-caption span + span {
+  color: var(--lime);
+}
+.entry-panel {
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  align-items: center;
+  justify-items: center;
+  padding: clamp(24px, 4vw, 76px);
+}
+.entry-form {
+  grid-row: 2;
+  display: grid;
+  gap: 18px;
+  width: min(100%, 410px);
+}
+.entry-form > p {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.entry-form p.demo-info {
+  font-size: 0.875rem;
+}
+.entry-form > p:empty {
+  display: none;
+}
+.entry-form .field {
+  margin: 0 0 16px;
+}
+.entry-panel footer {
+  grid-row: 3;
+  align-self: end;
+  color: var(--muted);
+  max-width: 380px;
+  padding-top: 48px;
+  text-align: center;
+  font-size: 0.81rem;
+}
+.entry-panel footer span {
+  display: block;
+  text-wrap: balance;
+}
+.entry-panel footer svg {
+  width: 16px;
+  margin-right: 6px;
+}
+.entry-panel footer .text-button {
+  color: var(--ink);
+  font-size: 0.8125rem;
+}
+.entry-form p.page-error {
+  color: var(--coral);
+}
+@media (max-width: 900px) {
+  .access {
+    grid-template-columns: 1fr 1fr;
+  }
+  .entry-caption {
+    font-size: clamp(3rem, 7.6vw, 4rem);
+  }
+  .entry-form h1 {
+    font-size: 2.45rem;
+  }
+}
+@media (max-width: 720px), (max-width: 1024px) and (max-height: 600px) {
+  .access {
+    display: flex;
+    flex-direction: column;
+  }
+  .entry-art {
+    height: clamp(264px, 44svh, 410px);
+    padding: calc(20px + var(--safe-top)) 24px 24px;
+    gap: 40px;
+    background-position: 50% 49%;
+  }
+  .entry-art .wordmark span {
+    font-size: 2rem;
+  }
+  .entry-art .wordmark img {
+    width: 34px;
+    height: 34px;
+  }
+  .entry-caption {
+    font-size: clamp(3.2rem, 12vw, 4.5rem);
+  }
+  .entry-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 26px 22px 12px;
+  }
+  .entry-panel footer {
+    align-self: center;
+    padding-top: 26px;
+  }
+  .entry-form {
+    gap: 14px;
+  }
+  .entry-form > p {
+    font-size: 0.938rem;
+  }
+}
+
+/* League, conversation and account surfaces */
+.page-heading {
+  margin: 6px 0 22px;
+}
+.page-heading > div > p:last-child {
+  font-size: 0.938rem;
+  line-height: 1.5;
+}
+.stats-grid small,
+.receipt-leg small,
+.receipt-totals small,
+.ranking-profit small,
+.ranking-name small,
+.message-meta time,
+.profile-option small,
+.ledger small,
+.rules-footnote,
+.status-pill,
+.chat-date,
+.casino-receipt small,
+.social-bet-person small,
+.slip-leg small,
+.connection-row p,
+.event-board-header p,
+.champion-card > span:last-child {
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+.stats-grid strong,
+.ranking-profit strong,
+.receipt-totals strong,
+.champion-profit,
+.modal-balance {
+  font-variant-numeric: tabular-nums;
+}
+.champion-card {
+  background:
+    linear-gradient(#09090980, #080909e6),
+    url('/assets/estadio.webp') center/cover;
+  border-radius: var(--radius);
+  border-color: var(--line);
+}
+.champion-card .laurel {
+  display: none;
+}
+.champion-card > .avatar {
+  border-radius: 50%;
+  outline: 2px solid var(--lime);
+  outline-offset: 4px;
+}
+.champion-card > .eyebrow {
+  font-size: 0.75rem;
+  color: var(--lime);
+}
+.champion-card h2 {
+  line-height: 1.2;
+}
+.ranking-list {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  gap: 0;
+  overflow: hidden;
+}
+.ranking-row {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.ranking-row:last-child {
+  border: 0;
+}
+.ranking-row.is-you {
+  background: var(--lime-2);
+}
+.ranking-name strong,
+.message-meta strong,
+.social-bet-person strong {
+  font-size: 0.9375rem;
+}
+.ranking-row .avatar {
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+}
+.ranking-position {
+  font-size: 1.25rem;
+}
+.ranking-name strong > span {
+  font-size: 0.6875rem;
+}
+.message-bubble,
+.profile-option strong,
+.social-bet-card p,
+.rules-content > p,
+.field,
+.slip-summary,
+.receipt-leg,
+.slip-leg,
+.ledger > div,
+.chat-composer input,
+.section-description {
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.message-bubble {
+  border-radius: 6px 18px 18px;
+}
+.mine .message-bubble {
+  background: var(--lime-3);
+  border-radius: 18px 6px 18px 18px;
+  color: var(--lime-12);
+}
+.message-actions .text-button {
+  font-size: 0.75rem;
+}
+.messages {
+  gap: 12px;
+}
+.message-actions {
+  flex-wrap: wrap;
+}
+.chat-error:empty {
+  display: none;
+}
+.chat-composer {
+  background: var(--raised);
+}
+dialog {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 90px #0009;
+}
+dialog::backdrop {
+  background: #060607bd;
+}
+.sheet-heading h2 {
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+.sheet-content .field {
+  font-size: 0.875rem;
+}
+input:not([type='checkbox']),
+select {
+  background-color: var(--raised);
+}
+.sheet-content .profile-option,
+.bet-receipt,
+.social-bet-card,
+.chat-panel {
+  border-color: var(--line);
+}
+.board-odd,
+.market-board {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 720px), (max-width: 1024px) and (max-height: 600px) {
+  .stats-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stats-grid > div:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .messages {
+    max-height: max(120px, calc(100dvh - var(--safe-top) - var(--dock-clearance) - 320px));
+  }
+  .chat-composer input {
+    font-size: 1rem;
+  }
+  .ranking-row {
+    gap: 9px;
+    padding: 13px 10px;
+  }
+  .ranking-row .avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .ranking-profit strong {
+    font-size: 1rem;
+    white-space: normal;
+  }
+  .ranking-name strong,
+  .social-bet-person strong {
+    font-size: 0.875rem;
+  }
+  .ranking-position {
+    width: 26px;
+    font-size: 1rem;
+  }
+  .page-heading h1 {
+    font-size: 2.4rem;
+  }
+  .message-meta strong {
+    font-size: 0.813rem;
+  }
+  .message {
+    max-width: 100%;
+  }
+  .message-content {
+    min-width: 0;
+  }
+  .fixtures-heading .text-button {
+    font-size: 0.8rem;
+  }
+}
+
+/* Game covers share one nine-cell atlas. The round itself keeps its live SVG. */
+.casino-heading {
+  margin: 4px 0 20px;
+  align-items: center;
+  gap: 16px;
+}
+.casino-heading h1 {
+  font-size: var(--heading);
+  margin: 0 0 8px;
+}
+.casino-heading p,
+.casino-footer p,
+.casino-controls .fine-print,
+.casino-stage-note,
+.casino-rules p,
+.cover-label > span {
+  color: var(--muted);
+}
+.casino-catalogue-tools {
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  align-items: center;
+}
+.casino-categories {
+  gap: 5px;
+}
+.casino-categories button {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.casino-categories button[aria-pressed='true'] {
+  background: var(--lime);
+  color: var(--lime-ink);
+  border-color: var(--lime);
+}
+.casino-search {
+  display: block;
+  font-size: 0;
+  flex: 1;
+  max-width: none;
+  min-width: 160px;
+}
+.casino-search input {
+  font-size: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.casino-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.casino-grid .casino-cover:nth-child(n) {
+  display: flex;
+  grid-column: auto;
+  grid-row: auto;
+  min-height: 0;
+  border-radius: var(--radius);
+  padding: 0;
+  align-items: stretch;
+  background: linear-gradient(165deg, #0e0e11 45%, color-mix(in srgb, var(--casino-ink) 12%, #101013));
+  border-color: var(--line);
+}
+.casino-grid .casino-cover .cover-art {
+  width: min(82%, 190px);
+  align-self: center;
+  display: block;
+  flex: none;
+  aspect-ratio: 1;
+  min-height: 0;
+  background: url('/assets/casino-atlas.webp') var(--tile) / 300% 300%;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(closest-side, black 77%, transparent);
+}
+.cover-crash {
+  --tile: 0% 0%;
+}
+.cover-plinko {
+  --tile: 50% 0%;
+}
+.cover-slots {
+  --tile: 100% 0%;
+}
+.cover-roulette {
+  --tile: 0% 50%;
+}
+.cover-dice {
+  --tile: 50% 50%;
+}
+.cover-coin {
+  --tile: 100% 50%;
+}
+.cover-wheel {
+  --tile: 0% 100%;
+}
+.cover-keno {
+  --tile: 50% 100%;
+}
+.cover-sicbo {
+  --tile: 100% 100%;
+}
+.casino-grid .casino-cover .cover-label {
+  padding: 0 18px 20px;
+  gap: 8px;
+}
+.casino-grid .casino-cover .cover-label strong {
+  font: 800 clamp(1.6rem, 2.3vw, 2.25rem)/1 var(--display);
+  letter-spacing: -0.01em;
+  color: var(--casino-ink);
+  text-transform: uppercase;
+}
+.casino-grid .casino-cover .cover-label > span {
+  font-size: 0.8125rem;
+  color: var(--gray-12);
+}
+.casino-grid .casino-cover .cover-play {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  bottom: auto;
+  font-size: 1.125rem;
+}
+.casino-controls,
+.casino-rules,
+.casino-receipt,
+.casino-stage {
+  background-color: var(--surface);
+  border-color: var(--line);
+}
+.casino-game-layout {
+  gap: 16px;
+}
+.casino-footer {
+  border-color: var(--line);
+}
+.casino-empty {
+  grid-column: 1/-1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .casino-grid .casino-cover:nth-child(n):hover {
+    border-color: var(--casino-ink);
+  }
+}
+@media (max-width: 1200px) {
+  .casino-catalogue-tools {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .casino-heading {
+    align-items: flex-start;
+  }
+  .casino-game-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 820px) {
+  .casino-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .casino-grid .casino-cover .cover-label {
+    padding: 0 12px 16px;
+  }
+  .casino-grid .casino-cover .cover-label strong {
+    font-size: 1.5rem;
+  }
+  .casino-grid .casino-cover .cover-label > span {
+    font-size: 0.75rem;
+  }
+  .casino-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .casino-categories {
+    min-width: 0;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 3px;
+    scrollbar-width: thin;
+  }
+  .casino-categories button {
+    flex: none;
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+  .casino-search input {
+    font-size: 1rem;
+  }
+  .casino-grid .casino-cover .cover-play {
+    display: none;
+  }
+}
+.social-bet-card,
+.bet-receipt,
+.pool-entry,
+.message-meta,
+.message-content,
+.profile-option,
+.ledger > div,
+.reply-quote,
+.slip-leg,
+.settlement-result,
+.casino-receipt {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.social-bet-card > .muted,
+.challenge-terms small,
+.pool-bottom small,
+.pool-bottom > span,
+.bet-receipt > .section-line > span:first-child,
+.boost-banner p,
+.boost-banner strong {
+  font-size: 0.8125rem;
+}
+.pool-bottom .lime-button {
+  font-size: 0.875rem;
+}

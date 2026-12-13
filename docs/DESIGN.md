@@ -1,6 +1,40 @@
-# Betclica — private virtual sportsbook
+# Betclica · Interface
 
-> Original design-stage decisions. Later the user created GitHub/Vercel production; the delivery-status paragraphs below are historical. Current evidence and remaining work are in [READINESS.md](READINESS.md). The approved visual identity and virtual-EUR rules still apply.
+## Direção visual de dezembro de 2026
+
+O [guia interativo](http://127.0.0.1:4173/design-system.html) partilha os componentes e as cores com a aplicação. O endereço usa a porta local predefinida depois de executar `npm start`.
+
+- Na galeria local de referências (`refs/index.html`, apenas no espaço de trabalho), a referência 01 orienta o contraste e os títulos, a 03 a perspetiva do campo e a 04 o relevo do seletor. A 09 orienta a navegação de três colunas e a 14 a comparação entre equipas. As fotografias de referência do [MJPro](https://mjpro.ai/) orientaram a luz e o grão. A aplicação usa imagens próprias em WebP. As capturas e os originais ficam fora da publicação.
+- O símbolo inclinado em [mark.svg](../public/assets/mark.svg) acompanha o nome em Barlow Condensed 800. Os textos, os nomes das equipas e os valores usam Manrope com algarismos tabulares. As fontes são locais e as licenças estão em `public/assets`.
+- [theme.css](../frontend/theme.css) define as cores por função, as fontes, os espaçamentos e os controlos. A base é carvão. A seleção usa lima, o lucro usa verde e as perdas usam coral. Os valores assinados e os estados escritos complementam a cor.
+- Os componentes de [frontend/components/ui](../frontend/components/ui) adaptam o botão e o avatar de Basecn, a etiqueta de ReUI e o campo de shadcn/ui. Os registos estão em [components.json](../components.json). Os estilos usam CSS local.
+
+A entrada usa duas imagens lado a lado, com a luz dos projetores e a chuva no Desporto e uma roleta em tons de âmbar no Casino. No telemóvel os dois ambientes aparecem um sobre o outro. O menu lateral repete a arte de cada ambiente.
+
+A mesa de Solaris usa Cinzel, uma moldura dourada e oito símbolos modelados em [Blender](../art/solaris/README.md). O cenário é independente dos símbolos. As animações seguem as [regras do servidor](CASINO.md#solaris-version-4) e respeitam a preferência de movimento reduzido.
+
+## Fluxos
+
+Ao entrar numa liga, escolhe Desporto ou Casino. No computador, o menu fica à esquerda e o boletim à direita. No telemóvel, o boletim aparece acima da navegação quando há seleções. Os detalhes abrem num painel lateral no computador e num painel inferior no telemóvel.
+
+| Ecrã | Implementação | Comportamento |
+| --- | --- | --- |
+| Entrada e liga | [entry.jsx](../frontend/entry.jsx), [shell.jsx](../frontend/shell.jsx) | Autenticação, convite, escolha de ambiente e navegação |
+| Desporto | [sports.jsx](../frontend/sports.jsx) | Destaque, data de Lisboa, pesquisa, cartões e lista |
+| Apostas | [activity.jsx](../frontend/activity.jsx) | Filtros de modalidade e estado, bilhetes, desafios e potes |
+| Casino | [casino.jsx](../frontend/casino.jsx) | Capas, categorias, mesa de jogo, retornos e provas |
+| Liga e conversa | [community.jsx](../frontend/community.jsx) | Pódio geral, lucro por modo, mensagens, respostas e boletins partilhados |
+| Painéis | [panels.jsx](../frontend/panels.jsx) | Entrada, retorno potencial, movimentos da carteira e arquivo |
+
+O controlador em `public/app.js` gere a sessão e envia os comandos existentes. As definições de conta, os mercados detalhados, os controlos de ronda e as animações continuam a usar módulos JavaScript próprios. As decisões sobre saldos, regras, resultados e permissões pertencem ao servidor.
+
+Ao alterar o frontend, verificar a navegação por teclado, movimento reduzido, nomes longos, ecrãs de 320 px, mudanças de liga, recuperação de rondas e preservação do rascunho. Usar `npm run check`, `npm run test:browser` e `npm run test:crash-browser`.
+
+---
+
+## Histórico do projeto
+
+> Original design-stage decisions. Later the user created GitHub/Vercel production; the delivery-status paragraphs below are historical. Current evidence and remaining work are in [READINESS.md](READINESS.md). The interface described above supersedes the earlier visual direction. The virtual-EUR rules still apply.
 
 Software / product UI. Name chosen by the user. Portuguese (Portugal), EUR virtual currency, dark charcoal and lime. References are the four screenshots supplied in the conversation, never embedded as the app itself.
 

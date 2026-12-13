@@ -3,7 +3,7 @@ export const CASINO_VERSION=1;
 export const CASINO_GAMES=[
  {id:'crash',name:'Crash',tag:'Multiplicadores',description:'Começa em 0×. Levanta antes da quebra.',color:'lime'},
  {id:'plinko',name:'Plinko',tag:'Clássicos',description:'Oito desvios. Um destino.',color:'coral'},
- {id:'slots',name:'Três Estrelas',tag:'Clássicos',description:'Três rolos, cinco símbolos e uma linha.',color:'gold'},
+ {id:'slots',name:'Solaris',tag:'Clássicos',description:'Oito símbolos iguais ativam uma cascata.',color:'gold'},
  {id:'roulette',name:'Roleta',tag:'Mesa',description:'Um número ou uma cor. Uma só roda.',color:'mint'},
  {id:'dice',name:'Dados 100',tag:'Instantâneos',description:'Define o limite antes de lançar.',color:'blue'},
  {id:'coin',name:'Cara ou Coroa',tag:'Instantâneos',description:'Duas faces. A mesma hipótese.',color:'gold'},

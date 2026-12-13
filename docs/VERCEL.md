@@ -1,6 +1,6 @@
 # Betclica on Vercel
 
-The code supports Vercel Functions and managed Postgres. The approved interface, logo and virtual EUR rules are preserved. The user has deployed https://betclica.vercel.app with Supabase Postgres. This guide also covers a fresh installation; credentialed sign-in/provider acceptance is tracked separately in [READINESS.md](READINESS.md).
+The code supports Vercel Functions and managed Postgres. The React frontend is built as static files. Virtual EUR rules are enforced by the server. The user has deployed https://betclica.vercel.app with Supabase Postgres. This guide also covers a fresh installation; credentialed sign-in/provider acceptance is tracked separately in [READINESS.md](READINESS.md).
 
 ## Architecture
 
@@ -14,7 +14,7 @@ Vercel storage is supplied through a [managed database integration](https://verc
 ## Connect and configure
 
 1. Install/connect the **Vercel plugin** from the suggestion in Codex. Its account connection is a user action; a suggestion alone does not install it. The plugin is global and can be reused for future apps.
-2. Create a Vercel project named `betclica`, with this directory as the project root. Keep the repository's `vercel.json`: framework **Other**, Node **22.x**, install `npm ci`, build `npm run check:syntax`, static output `public`. Deployment is authorized; no Git initialization or push is needed for a direct upload.
+2. Create a Vercel project named `betclica`, with this directory as the project root. Keep the repository's `vercel.json`: framework **Other**, Node **22.x**, install `npm ci`, build `npm run check:syntax && npm run build`, static output `public`. Deployment is authorized; no Git initialization or push is needed for a direct upload.
 3. In the project's Storage/Marketplace, connect a Postgres database in a nearby region and copy its **pooled** connection string to a sensitive `DATABASE_URL` variable. Use a separate database for previews; preview logins and bets must never change production wallets.
 4. Set these sensitive production variables:
 

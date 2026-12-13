@@ -52,7 +52,13 @@ test('a complete pre-crash request keeps its server arrival time across a delaye
  const cmd={type:'casinoCrashCashout',round:round.id,operation:{id:randomUUID(),createdAt:arrival},decisionAt:0};
  const accepted=await f.command(cmd);
  assert.equal(accepted.status,200);assert.equal(accepted.body.result.reason,'manual');
- assert.equal(accepted.body.result.decisionAt,arrival);assert.equal(accepted.body.result.cashout,point-1);
+ assert.equal(accepted.body.result.decisionAt,arrival);
+ // At high multipliers two consecutive hundredths can fall in the same millisecond.
+ // The last reachable value before the deadline may therefore be below point - 1.
+ const {cashout}=accepted.body.result;
+ assert(Number.isInteger(cashout)&&cashout<point);
+ assert(crashTime(round.startedAt,cashout,round.version)<=arrival);
+ assert(crashTime(round.startedAt,cashout+1,round.version)>arrival);
  assert(await verifyCasinoRound(accepted.body.result));
  const replay=await f.command(cmd);assert.deepEqual(replay.body.result,accepted.body.result);
  assert.equal(replay.body.state.me.cash,accepted.body.state.me.cash);

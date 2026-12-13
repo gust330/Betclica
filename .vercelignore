@@ -12,3 +12,6 @@ plans
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+refs
+
+art/solaris

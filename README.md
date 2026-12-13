@@ -6,7 +6,7 @@ Betclica is a private sports league for friends, with virtual euro wallets, matc
 
 ## Try it locally
 
-Requires Node.js 22.13 or newer.
+Use Node.js 22.x, version 22.13 or later.
 
 ```sh
 git clone https://github.com/gust330/Betclica.git
@@ -16,6 +16,12 @@ npm start
 ```
 
 Open [http://127.0.0.1:4173](http://127.0.0.1:4173) and choose **Experimentar a demonstração**. The demo uses sample fixtures. Real leagues need sign-in and a supported sports data feed.
+
+## Frontend
+
+Open the [interactive design system](http://127.0.0.1:4173/design-system.html) after starting the server. See the [visual guidelines](docs/DESIGN.md) and [editable Blender scene](art/solaris/README.md). To try the first redesigned game in a local demo, open [Solaris](http://127.0.0.1:4173/#solaris) and choose **Experimentar Solaris**.
+
+React 19 renders all primary screens, the wallet, the slip and season archives. Browser modules manage the game engines, account forms, market details, native dialogs and network state. The startup and browser test scripts run the esbuild bundle automatically. For development, run `npm run dev` and `npm run dev:ui` in separate terminals, then refresh the page after editing. Generated assets in `public/build/` are ignored by Git.
 
 ## What’s different
 
@@ -53,6 +59,6 @@ npm run test:browser
 npm run test:crash-browser
 ```
 
-The focused Crash browser suite checks socket updates/cashout, lost-ack HTTP recovery, unavailable sockets, delayed updates and the next-round green reset. Browser checks require `/usr/bin/google-chrome`. Postgres integration checks are separate; they require a disposable local test database. See [verification notes](docs/VERIFICATION.md).
+The focused Crash browser suite checks socket updates/cashout, lost-ack HTTP recovery, unavailable sockets, delayed updates and the next-round green reset. Browser checks use Google Chrome in the default macOS or Linux location. Set `CHROME_PATH` to override the executable. Postgres integration checks are separate; they require a disposable local test database. See [verification notes](docs/VERIFICATION.md).
 
 [Account data and removal](docs/PRIVACY.md) explains what is removed, what accounting remains and why older backups need removal reconciliation.

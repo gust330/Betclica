@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci",
-  "buildCommand": "npm run check:syntax",
+  "buildCommand": "npm run check:syntax && npm run build",
   "outputDirectory": "public",
   "env": {"SUPPORT_EMAIL": "gustvo.dev@gmail.com"},
   "functions": {"api/handler.js": {"maxDuration": 60}, "api/crash-live.js": {"maxDuration": 60}},

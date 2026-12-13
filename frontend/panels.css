@@ -1,0 +1,473 @@
+.club-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: clamp(20px, 4cqw, 38px);
+  background:
+    linear-gradient(95deg, #100b18 4%, #120c1cdf 30%, #100c1320 90%),
+    url('/assets/casino.webp') 78% 53% / cover;
+}
+.club-banner h1 {
+  font-size: clamp(3.5rem, 10cqw, 6rem);
+}
+.club-banner p {
+  margin: 8px 0;
+  font-weight: 650;
+  font-size: 1rem;
+}
+.club-banner button {
+  font-size: 0.8125rem;
+  min-height: 44px;
+  background: #141219b8;
+  border: 1px solid #fff3;
+  border-radius: 22px;
+  padding: 0 15px;
+}
+.club-banner svg {
+  color: var(--lime);
+}
+.casino-lounge .search-field {
+  max-width: min(100%, 255px);
+  width: 60%;
+  min-width: 0;
+}
+.casino-lounge .search-field input {
+  min-width: 0;
+}
+.casino-lounge .casino-grid {
+  margin-top: 0;
+}
+.casino-grid .casino-cover .cover-play {
+  width: 24px;
+  height: 24px;
+  color: var(--casino-ink);
+  padding: 3px;
+}
+.casino-lounge .casino-grid .casino-cover {
+  position: relative;
+  background: radial-gradient(
+    ellipse at 50% 33%,
+    color-mix(in srgb, var(--casino-ink) 14%, #101013),
+    #141416 70%
+  );
+}
+.casino-game-heading {
+  text-align: center;
+}
+.casino-game-heading h1 {
+  color: var(--casino-ink);
+}
+.casino-stage:not([data-crashed]) {
+  background:
+    radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--casino-ink) 10%, #111), transparent 75%),
+    #141415;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.casino-controls .casino-control-balance {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.casino-controls {
+  border: 1px solid var(--line);
+}
+.casino-controls .casino-stakes button {
+  font-size: 0.9rem;
+}
+.casino-controls .field {
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.casino-controls #casino-play {
+  background: var(--casino-ink);
+  color: #141414;
+  font-size: 1rem;
+}
+.casino-game-page .casino-rules {
+  padding: 18px;
+  border: 1px solid var(--line);
+}
+.rounds button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 52px 1.4fr 1fr 1fr 24px;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rounds button span:nth-child(n + 3) {
+  text-align: right;
+}
+.rounds svg {
+  color: var(--lime);
+  width: 18px;
+}
+.mini-art {
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: url('/assets/casino-atlas.webp') var(--tile) / 300% 300%;
+}
+@container (max-width:540px) {
+  .casino-game-heading {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .casino-game-heading h1 {
+    font-size: clamp(1.7rem, 8cqw, 2.4rem);
+  }
+  .casino-game-heading .action {
+    padding: 0;
+    width: 44px;
+    min-width: 44px;
+  }
+  .casino-game-heading button span {
+    display: none;
+  }
+  .rounds button {
+    grid-template-columns: 1.2fr 1fr 1fr 18px;
+    font-size: 0.81rem;
+    gap: 6px;
+  }
+  .rounds small {
+    font-size: 0.75rem;
+  }
+  .rounds .mini-art {
+    display: none;
+  }
+  .club-banner {
+    background-position: 66% 55%;
+  }
+}
+#sheet {
+  padding: 0 24px 24px;
+  background: #171719;
+  scroll-padding-top: 88px;
+  overflow-wrap: anywhere;
+}
+#sheet .sheet-heading {
+  position: sticky;
+  top: 0;
+  padding: 20px 0 16px;
+  margin-bottom: 20px;
+  background: #171719;
+  z-index: 6;
+  border-bottom: 1px solid var(--line);
+}
+#sheet .sheet-heading h2 {
+  font: 800 clamp(1.75rem, 2.6vw, 2.4rem)/1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+#sheet .sheet-heading button {
+  flex: none;
+  border-radius: 50%;
+}
+#sheet .sheet-content h3 {
+  margin-block: 20px 10px;
+  font-size: 1.125rem;
+}
+#sheet .sheet-content .section-description,
+#sheet .sheet-content .fine-print {
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+#sheet .settings-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+#sheet .settings-actions button {
+  margin: 0;
+}
+#sheet .field input:not([type='checkbox']),
+#sheet select {
+  font-size: 1rem;
+  background: #101012;
+  border: 1px solid #ffffff20;
+  border-radius: 12px;
+  min-height: 50px;
+}
+#sheet .field input:focus-visible,
+#sheet select:focus-visible {
+  outline: 2px solid var(--lime);
+}
+#sheet .profile-option {
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--raised);
+  font-size: 0.94rem;
+}
+#sheet .profile-option strong {
+  font-size: 1rem;
+}
+#sheet .profile-option small {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+#sheet .profile-option[aria-current='true'] {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+#sheet .event-board-header,
+#sheet .league-cover {
+  border-radius: 18px;
+  background:
+    linear-gradient(#0b100de0, #151a1566 60%, #0d120aab),
+    url('/assets/estadio.webp') center 62% / cover;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+#sheet .event-board-header.hoops {
+  background-image: linear-gradient(#0b0c10da, #14151a66, #0b0a10ab), url('/assets/pavilhao.webp');
+}
+#sheet .event-board-header p {
+  color: #efefef;
+  font-size: 0.8125rem;
+}
+#sheet .event-board-teams {
+  margin-block: 20px;
+}
+#sheet .market-categories {
+  background: #0e0e10;
+  margin-bottom: 18px;
+}
+#sheet .market-categories button {
+  font-size: 0.8125rem;
+}
+#sheet .market-categories button.selected {
+  background: linear-gradient(#353635, #272827);
+  box-shadow: inset 0 1px #fff2;
+  color: var(--lime);
+}
+#sheet .board-odd {
+  border-radius: 13px;
+}
+#sheet .board-odd > span:first-child {
+  font-size: 0.8125rem;
+}
+#sheet .board-odd strong {
+  font-size: 1.0625rem;
+}
+#sheet .board-slip {
+  background: #171719;
+  z-index: 3;
+  gap: 8px;
+}
+#sheet .modal-balance,
+#sheet .cash-card {
+  background: linear-gradient(115deg, #c1fa53, #a6d942);
+  color: #142009;
+  letter-spacing: normal;
+  border-radius: 18px;
+  padding: 24px;
+  display: grid;
+  gap: 4px;
+  font: 800 3.2rem/1.05 var(--display);
+}
+#sheet .modal-balance small,
+#sheet .cash-card small,
+#sheet .cash-card span {
+  color: #263818;
+  font:
+    650 0.875rem/1.4 Manrope,
+    sans-serif;
+}
+.cash-card header,
+.cash-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cash-card header {
+  margin-bottom: 14px;
+}
+.cash-card footer {
+  border-top: 1px solid #15231140;
+  padding-top: 14px;
+  margin-top: 12px;
+}
+.cash-card footer b {
+  display: block;
+  font:
+    800 1rem Manrope,
+    sans-serif;
+}
+.cash-card header img {
+  filter: brightness(0.15);
+}
+#sheet .ledger {
+  max-height: min(45dvh, 520px);
+}
+#sheet .ledger strong,
+#sheet .history-row {
+  font-size: 0.875rem;
+}
+#sheet .ledger small {
+  font-size: 0.75rem;
+}
+#sheet .ledger-marker {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--raised);
+}
+#sheet .profile-intro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.profile-intro .avatar {
+  width: 58px;
+  height: 58px;
+  font-size: 1.125rem;
+}
+.profile-intro small {
+  display: block;
+  color: var(--muted);
+}
+.profile-intro strong {
+  font-size: 1.125rem;
+}
+#sheet .history-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#sheet .league-cover h3 {
+  font-size: 1.45rem;
+  margin: 6px 0;
+}
+#sheet .league-cover small {
+  font-size: 0.8125rem;
+}
+#sheet .league-cover .slip-summary {
+  background: #0c0e0fa6;
+  padding: 14px;
+  border-radius: 12px;
+  margin: 12px 0 0;
+}
+#sheet .league-cover .slip-summary dt {
+  color: #dfdfdf;
+}
+#sheet .slip-leg {
+  background: var(--raised);
+  padding: 14px;
+  border-radius: 12px;
+  border: 0;
+  margin-bottom: 8px;
+}
+#sheet .slip-leg b {
+  color: var(--lime);
+}
+#sheet .slip-summary {
+  font-size: 0.875rem;
+}
+#sheet #potential {
+  font: 800 2rem var(--display);
+  color: var(--lime);
+}
+#bet-form > button.lime-button {
+  min-height: 54px;
+  font-size: 1rem;
+}
+#sheet .quick-stakes button[aria-pressed='true'] {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+#sheet .wallet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-block: 16px;
+}
+#sheet .wallet-actions button {
+  flex: 1;
+}
+@media (min-width: 721px) and (min-height: 601px) {
+  #sheet {
+    margin: 12px 12px 12px auto;
+    width: min(510px, calc(100% - 24px));
+    height: calc(100dvh - 24px);
+    max-height: none;
+    border-radius: 24px;
+  }
+  #sheet[data-surface='markets'] {
+    width: min(760px, calc(100% - 24px));
+  }
+}
+@media (max-width: 720px), (max-height: 600px) {
+  #sheet {
+    padding: 0 16px calc(22px + var(--safe-bottom));
+  }
+  #sheet .sheet-heading {
+    padding: 14px 0;
+  }
+  #sheet .cash-card {
+    padding: 18px;
+    font-size: 2.8rem;
+  }
+  #sheet .ledger-marker {
+    width: 28px;
+    height: 28px;
+  }
+  #sheet .ledger > div {
+    gap: 7px;
+  }
+  #sheet .ledger strong {
+    font-size: 0.8125rem;
+  }
+}
+
+#sheet .sheet-content {
+  container-type: inline-size;
+}
+#sheet [hidden] {
+  display: none;
+}
+#sheet .slip-leg .icon-button {
+  flex: none;
+}
+#sheet .boost-toggle .lucide {
+  width: 18px;
+}
+#sheet .duel,
+#sheet .pot {
+  background: var(--raised);
+}
+#bet-form .fine-print {
+  margin-block: 14px;
+}
+#sheet .wallet-actions button {
+  white-space: normal;
+}
+#sheet .view-switch button {
+  font-size: 0.8125rem;
+  padding-inline: 9px;
+}
+
+#sheet .slip-leg > span strong,
+#sheet .slip-leg b,
+#sheet .slip-summary dt,
+#sheet .slip-summary dd {
+  font-size: 0.9375rem;
+}
+#sheet .slip-leg .icon-button {
+  min-height: 44px;
+  min-width: 44px;
+}
+#sheet .boost-toggle {
+  font-size: 0.875rem;
+}
+#sheet .boost-toggle span {
+  font-size: 0.8125rem;
+}

@@ -1,3 +1,4 @@
+import {SOLARIS_VERSION,resolveSolaris} from '../public/solaris.js';
 import {randomBytes,randomUUID,createHash,createHmac} from 'node:crypto';
 import {CASINO_VERSION,casinoSettings,resolveCasino,casinoPayout,uniformInteger,casinoMessage} from '../public/casino-rules.js';
 import {CRASH_VERSIONS,CRASH_START_DELAY,crashSettings,drawCrash,crashResolution} from '../public/crash-rules.js';
@@ -32,8 +33,14 @@ export function resolveCasinoRound(s,user,group,c){
  check(typeof c.clientSeed==='string'&&/^[0-9a-f]{64}$/.test(c.clientSeed),'A semente do dispositivo é inválida.');
  const round=(s.casinoRounds||[]).find(r=>r.id===c.round&&r.user===user&&r.group===group.id&&r.season===group.season);
  check(round?.status==='prepared'&&round.expiresAt>Date.now()&&c.commitment===round.commitment,'Esta ronda já foi utilizada ou expirou. Prepara outra ronda.');
- const settings=casinoSettings(c.game,c.settings),resolved=resolveCasino(c.game,settings,casinoRandom(round.serverSeed,round.id,c.clientSeed)),payout=casinoPayout(c.stake,resolved);
- return {round,record:{...round,status:'settled',game:c.game,settings,clientSeed:c.clientSeed,stake:c.stake,payout,...resolved,finishedAt:Date.now()}};
+ const version=c.rulesVersion??CASINO_VERSION;
+ const solar=c.game==='slots'&&version===SOLARIS_VERSION;
+ check(version===CASINO_VERSION||solar,'Versão de jogo indisponível. Atualiza a página.');
+ const settings=casinoSettings(c.game,c.settings);
+ const integer=casinoRandom(round.serverSeed,round.id,c.clientSeed,version);
+ const resolved=solar?resolveSolaris(integer):resolveCasino(c.game,settings,integer);
+ const payout=casinoPayout(c.stake,resolved);
+ return {round,record:{...round,version,status:'settled',game:c.game,settings,clientSeed:c.clientSeed,stake:c.stake,payout,...resolved,finishedAt:Date.now()}};
 }
 export function casinoSnapshot(s,user,group){
  const rounds=(s.casinoRounds||[]).filter(r=>r.user===user&&r.group===group.id&&r.season===group.season);

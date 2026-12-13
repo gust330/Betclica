@@ -1,0 +1,548 @@
+@font-face {
+  font-family: Cinzel;
+  src: url('@fontsource/cinzel/files/cinzel-latin-900-normal.woff2') format('woff2');
+  font-weight: 900;
+  font-display: swap;
+}
+.in-solaris .sidebar,
+.in-solaris .topbar,
+.in-solaris .mobile-nav,
+.in-solaris .right-rail,
+.in-solaris .page-footer {
+  display: none;
+}
+.in-solaris .workspace,
+.in-solaris .page-layout {
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  display: block;
+}
+.solaris {
+  background: #08191e;
+  --gold: #ffdf88;
+}
+.solar-scene {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 12px 0 max(18px, env(safe-area-inset-bottom));
+  background:
+    linear-gradient(#04192077, transparent 25%, transparent 65%, #051217c9),
+    url('/assets/solaris/sky.webp') center/cover;
+}
+.solar-header.casino-game-heading {
+  position: absolute;
+  inset: max(18px, env(safe-area-inset-top)) 2% auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-flow: row nowrap;
+  z-index: 3;
+  gap: 6px;
+  margin: 0;
+}
+.solar-tools {
+  display: flex;
+  gap: 6px;
+}
+.solar-tool,
+.solar-message button,
+.solar-log button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 30px;
+  border: 1px solid #fff4;
+  color: #fff4d0;
+  background: #051a20dd;
+  box-shadow: 0 2px 6px #0003;
+}
+.solar-tool:has(span),
+.solar-log button,
+.solar-message button {
+  padding-inline: 15px;
+}
+.solar-tool:hover,
+.solar-log button:hover,
+.solar-message button:hover {
+  background: #134751;
+}
+.solar-machine {
+  width: min(97vw, 72svh, 930px);
+  min-width: min(420px, 98vw);
+  position: relative;
+  text-align: center;
+}
+.solar-machine h1 {
+  font:
+    900 clamp(3rem, 8.2svh, 6.8rem)/1 Cinzel,
+    serif;
+  letter-spacing: -0.05em;
+  color: var(--gold);
+  background: linear-gradient(#fff4c0 12%, #ffc249 44%, #fff5b8 51%, #e69430 88%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px #74330c) drop-shadow(0 3px #ffd973) drop-shadow(0 5px 5px #271908);
+  position: relative;
+  z-index: 1;
+  outline: none;
+}
+.solar-machine .solar-stage.casino-stage {
+  display: block;
+  position: relative;
+  overflow: visible;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  box-shadow: none;
+  background: none;
+  width: 100%;
+  margin: 0;
+}
+.solar-altar {
+  position: relative;
+  aspect-ratio: 9/8;
+  width: 100%;
+  filter: drop-shadow(0 12px 18px #241216a8);
+}
+.solar-altar:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/assets/solaris/frame.webp') center/contain no-repeat;
+  pointer-events: none;
+}
+.solar-board {
+  position: absolute;
+  inset: 9.55% 7.25%;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(16.66667% - 1px),
+      #ffe9b222 calc(16.66667% - 1px) 16.66667%
+    ),
+    radial-gradient(ellipse, #163746fa 0, #0e2736fa 48%, #051118fc);
+  box-shadow: inset 0 0 30px #0009;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  overflow: hidden;
+}
+.solar-cell {
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.solar-cell:nth-child(even) {
+  background: #00000013;
+}
+.gem {
+  display: block;
+  aspect-ratio: 1;
+  width: 90%;
+  background: url('/assets/solaris/jewels.webp') 0 0/400% 200%;
+  filter: drop-shadow(0 4px 3px #0009);
+}
+.gem-1 {
+  background-position: 33.333% 0;
+}
+.gem-2 {
+  background-position: 66.667% 0;
+}
+.gem-3 {
+  background-position: 100% 0;
+}
+.gem-4 {
+  background-position: 0 100%;
+}
+.gem-5 {
+  background-position: 33.333% 100%;
+}
+.gem-6 {
+  background-position: 66.667% 100%;
+}
+.gem-7 {
+  background-position: 100% 100%;
+}
+.solar-hit {
+  position: absolute;
+  top: 44%;
+  left: 0;
+  right: 0;
+  margin: auto;
+  z-index: 3;
+  width: max-content;
+  max-width: 90%;
+  color: var(--gold);
+  background: #091e27f5;
+  border: 1px solid #faca73;
+  padding: 8px 18px;
+  box-shadow: 0 6px 24px #0009;
+  border-radius: 12px;
+  font:
+    900 clamp(1.05rem, 2.7svh, 2rem) Cinzel,
+    serif;
+  animation: hit 0.41s 0.84s both;
+}
+.solar-hit.subsequent {
+  animation-delay: 0.53s;
+  animation-duration: 0.61s;
+}
+@keyframes hit {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  18%,
+  85% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.solar-stage .solar-message.casino-result {
+  position: relative;
+  margin: -2.2% auto 1.8%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  min-height: 54px;
+  color: #ffefb6;
+  text-shadow: 0 2px 4px #000;
+  width: fit-content;
+  max-width: 92%;
+  background: #071d26eb;
+  border: 1px solid #e4b66b88;
+  box-shadow: 0 4px 10px #0004;
+  padding: 4px 22px;
+  border-radius: 14px;
+  font-weight: 750;
+  font-size: clamp(0.85rem, 1.9svh, 1.2rem);
+}
+.solar-stage .solar-message.casino-result > * {
+  font: inherit;
+  color: inherit;
+}
+.solar-stage .solar-message.casino-result small,
+.solar-message button {
+  font-size: 0.8125rem;
+}
+.solar-console {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr auto 1.3fr 1fr;
+  width: min(94vw, 900px);
+  align-items: center;
+  gap: 12px;
+  padding: 13px 22px;
+  border-radius: 28px;
+  position: relative;
+  background: linear-gradient(#103744fa, #051921fc);
+  color: white;
+  box-shadow:
+    0 0 0 2px #42250d,
+    0 12px 30px #0006,
+    inset 0 1px #fff5;
+  border: 2px solid #edc076;
+  text-align: center;
+}
+.solar-console fieldset {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.solar-console fieldset button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #ffdc8c60;
+  background: #04181c88;
+  color: #ffe79c;
+  border-radius: 50%;
+}
+.solar-console small,
+.solar-console label {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+  color: #e3ddc8;
+  font-size: 0.6875rem;
+  font-weight: 750;
+}
+.solar-console strong {
+  font-size: clamp(1rem, 1.5vw, 1.25rem);
+  overflow-wrap: anywhere;
+  white-space: nowrap;
+  display: block;
+  margin-top: 3px;
+}
+.solar-console label {
+  min-width: 0;
+  flex: 1;
+}
+.solar-console #casino-stake {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  min-height: 0;
+  background: transparent;
+  color: var(--gold);
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.solar-spin {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  margin: -20px 10px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #392008;
+  border: 2px solid #ffe6a9;
+  background: radial-gradient(ellipse at 38% 18%, #fff6b8, #ffcb4d 62%, #dc7912);
+  box-shadow:
+    inset 0 -5px 0 #99491299,
+    inset 0 4px 0 #fff7cf,
+    0 0 0 4px #663717,
+    0 0 0 6px #edc17a,
+    0 8px 15px #0009;
+}
+.solar-spin .lucide {
+  width: 34px;
+  height: 34px;
+  stroke-width: 3;
+}
+.solar-spin:active:not(:disabled) {
+  transform: translateY(2px) scale(0.96);
+}
+.solar-spin:disabled {
+  opacity: 0.75;
+}
+.solar-log {
+  font-size: 0.8125rem;
+}
+.solar-log:empty:after {
+  content: 'EUR virtual';
+  color: #d8cea9;
+}
+.solar-console .form-error:not(:empty),
+.recover-solar {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.solar-commit.casino-commit {
+  padding: 16px;
+  text-align: center;
+  max-width: 100%;
+  color: #e8d8ae;
+  margin: 0;
+}
+.solar-commit code {
+  overflow-wrap: anywhere;
+}
+.solar-rules p {
+  color: var(--muted);
+  margin: 14px 0;
+}
+.solar-rules > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+}
+.solar-rules > div > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.solar-rules > div > div span:last-child {
+  margin-left: auto;
+  color: #ffdf88;
+}
+.solar-rules .gem {
+  width: 38px;
+  flex: none;
+}
+.club-banner:has(.open-solar) {
+  background:
+    linear-gradient(90deg, #021620e8, #03162542 65%, transparent),
+    url('/assets/solaris/sky.webp') center 40% / cover;
+}
+.club-banner .open-solar {
+  background: #fbd789;
+  color: #372416;
+  font-weight: 800;
+}
+.verify-lounge {
+  margin-right: auto;
+  min-width: 44px;
+  min-height: 44px;
+}
+.casino-grid .casino-cover.cover-slots .cover-art,
+.mini-art.cover-slots {
+  background-image: url('/assets/solaris/jewels.webp');
+  background-size: 400% 200%;
+  background-position: 100% 100%;
+  mask: none;
+  mix-blend-mode: normal;
+}
+@media (max-width: 940px), (max-height: 680px) {
+  .solar-header.casino-game-heading {
+    top: 12px;
+  }
+  .solar-machine {
+    width: min(99vw, 72svh);
+  }
+  .solar-console {
+    grid-template-columns: 1fr 1.4fr auto 1fr;
+    gap: 8px;
+    padding: 12px;
+  }
+  .solar-log:empty {
+    display: none;
+  }
+  .solar-log:not(:empty) {
+    grid-column: 1/-1;
+  }
+  .solar-spin {
+    width: 76px;
+    height: 76px;
+    margin: -14px 6px;
+  }
+  .solar-spin .lucide {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 760px) {
+  .solar-scene {
+    padding-top: 74px;
+  }
+  .solar-header.casino-game-heading {
+    inset-inline: 14px;
+  }
+  .solar-console {
+    width: min(94%, 510px);
+    grid-template-columns: minmax(0, 1fr) 80px minmax(0, 1fr);
+    gap: 10px;
+    padding: 14px 10px;
+  }
+  .solar-machine {
+    width: min(100vw, 68svh);
+  }
+  .solar-console fieldset {
+    grid-area: 2/1/3/3;
+    width: 100%;
+    max-width: 234px;
+  }
+  .solar-last {
+    grid-area: 1/2/2/4;
+    text-align: left;
+    padding-left: 8px;
+  }
+  .solar-cash {
+    text-align: left;
+    grid-column: 1/2;
+    padding-left: 4px;
+  }
+  .solar-console strong {
+    font-size: 0.97rem;
+  }
+  .solar-spin {
+    grid-area: 1/3/3/4;
+    justify-self: end;
+    width: 72px;
+    height: 72px;
+    margin: 0 4px 0 0;
+  }
+  .solar-log:not(:empty) {
+    grid-area: 3/1/4/4;
+  }
+  .solar-console small,
+  .solar-console label {
+    font-size: 0.625rem;
+  }
+  .solar-stage .solar-message.casino-result {
+    padding: 5px 10px;
+    margin-bottom: 12px;
+  }
+  .solar-message button {
+    padding-inline: 6px;
+  }
+  .solar-rules > div {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .solar-scene {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 190px;
+    gap: 14px;
+    padding: 56px 10px 6px;
+  }
+  .solar-machine {
+    width: min(95%, 94svh);
+    min-width: 0;
+    justify-self: center;
+  }
+  .solar-machine h1 {
+    font-size: 1.9rem;
+  }
+  .solar-console {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 10px;
+  }
+  .solar-spin {
+    margin: 4px 0;
+  }
+  .solar-last {
+    display: none;
+  }
+  .solar-console fieldset {
+    max-width: 100%;
+  }
+  .solar-header.casino-game-heading {
+    top: 6px;
+  }
+  .solar-stage .solar-message.casino-result {
+    font-size: 0.8rem;
+    margin: 0 auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .solar-hit {
+    animation: none;
+  }
+}

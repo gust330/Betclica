@@ -10,7 +10,8 @@ The user initially selected **no house edge**, then explicitly requested an actu
 | --- | --- | --- |
 | Crash v3 | Actual payout starts at 0×. Each cent `n=101..10000` survives an unbiased step with probability `(n-1)/n`; first failure is the hidden crash | Cashout pays the server's current multiplier. Below 1× it returns less than the stake; first possible crash is 1.01×. Targets ≥1× retain exactly `100/n` survival and 100% return before cent rounding. Optional auto target and mandatory 100× cashout. |
 | Plinko | Eight independent fair bits | Nine destinations: `8.10,3,1.50,0.75,0.34,0.75,1.50,3,8.10` times stake; binomial weights sum to an expected 1×. |
-| Three Stars slots | Three independent uniform symbols from five | Triples pay `5,10,15,25,40`× by symbol; exactly one pair pays 0.5×; otherwise zero. `(95 + 60×0.5)/125 = 1`. |
+| Solaris v4 | 6 × 5 grid with up to 5 cascades of 8 or more identical symbols | Add the awards, then apply one multiplier to the whole round. Maximum 300×. |
+| Three Stars slots (legacy v1) | Three independent uniform symbols from five | Triples pay `5,10,15,25,40`× by symbol; exactly one pair pays 0.5×; otherwise zero. `(95 + 60×0.5)/125 = 1`. |
 | Roulette | Uniform integer 0–36 | Exact number pays 37×; colour/parity pays 37/18× on its 18 non-zero numbers. This differs from house-edge roulette payouts. |
 | Dice 100 | Uniform integer 0–9999, shown with two decimals | Strictly below threshold wins `100/threshold`×; thresholds 10,25,50,75,90. |
 | Coin | One fair bit | Correct side pays 2×. |
@@ -35,6 +36,14 @@ node scripts/verify-casino.mjs round.json
 This follows the standard server/client seed, nonce and HMAC/cursor architecture described in the [primary implementation reference](https://stake.us/provably-fair/implementation), read on 2026-11-17. The games and unbiased integer mapping are original Betclica code, with no third-party game feed or copied commercial assets. It is not a claim of laboratory certification. A proof checks consistency of the committed inputs, result and rules; it cannot independently certify service availability or the operator's deployment.
 
 `public/casino-rules.js` is the public versioned mapping; `public/casino-verify.js` reproduces proofs using Web Crypto. `src/casino.js` is the server-only entropy/commitment layer. Future rule changes must preserve old version verification rather than silently changing the meaning of existing receipts.
+
+## Solaris, version 4
+
+New slot commands send `game: "slots"` and `rulesVersion: 4`. The draw uses the `betclica-casino:v4:` HMAC domain. A missing version on an instant game continues to select v1 for older clients. Existing receipts retain their original game and algorithm.
+
+[The shared resolver](../public/solaris.js) draws the number of paying cascades first, then a single multiplier for nonempty wins and one uniformly selected symbol per cascade. The grid visualises this drawn sequence. The cells are dependent. Each clear removes 8–11 matching pieces. Survivors keep their order in each column. Each refill caps the count of every other symbol at seven. The last grid has no paying match. The browser independently reproduces all grids and verifies the payout before playback.
+
+The expected cascade count is 0.625. The expected multiplier conditional on at least one clear is 1.6. The mean award per clear is 1×. Their product is 1 before the final cent rounding. The largest possible return is 5 × 2.4 × 25 = 300 times the stake. All amounts use virtual euros.
 
 ## Zero-based Crash, version 3
 
@@ -72,9 +81,9 @@ Old v1 receipts and accepted old-tab fixed-target commands retain their original
 
 ## Game presentation
 
-Eight instant games now animate the process before showing the result: real Plinko path/bounces, independently stopping slot strips, roulette wheel and counter-rotating ball, a slowing payout wheel, two-sided 3D coin, rolling Dice 100 marker/number, tumbling pip dice and sequential Keno numbers. Keno presentation permutes only the actual five-number set using the round ID; this changes presentation order, never the result or probability. No fabricated near misses are used. `public/casino-motion.js` owns these timelines, normally 1.5–2.6 seconds. They use transform/opacity for travel; functional pip/number updates are bounded. The live Crash graph/clock represents the actual estimated time instead of replaying a settled outcome.
+Eight instant games now animate the process before showing the result: real Plinko path/bounces, Solaris cascades, roulette wheel and counter-rotating ball, a slowing payout wheel, two-sided 3D coin, rolling Dice 100 marker/number, tumbling pip dice and sequential Keno numbers. Keno presentation permutes only the actual five-number set using the round ID; this changes presentation order, never the result or probability. No fabricated near misses are used. Solaris uses a 1.26 second initial drop and 1.14 seconds per cascade in `frontend/solaris.jsx`. The other instant games use `public/casino-motion.js`. They use transform/opacity for travel; functional pip/number updates are bounded. The live Crash graph/clock represents the actual estimated time instead of replaying a settled outcome.
 
-Re-renders resume the elapsed timeline; skipped reveals cannot wager again. “Revelar agora” skips presentation, and reduced motion reveals instant results directly with a gentle status fade. Changing that preference during a reveal ends its travel. Live Crash timing and cashout remain identical under reduced motion, with a stationary graph and current multiplier. The mobile cashout action stays above the shared dock. No sounds or continuous idle loops are introduced.
+Re-renders resume the elapsed timeline; skipped reveals cannot wager again. “Revelar agora” skips presentation, and reduced motion reveals instant results directly with a gentle status fade. Changing that preference during a reveal ends its travel. Live Crash timing and cashout remain identical under reduced motion, with a stationary graph and current multiplier. The mobile cashout action stays above the shared dock. Solaris has optional sound effects, off by default.
 
 ## Accounting, privacy and recovery
 

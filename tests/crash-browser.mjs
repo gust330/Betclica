@@ -13,7 +13,7 @@ import {drawCrash} from '../public/crash-rules.js';
 const temp=mkdtempSync(join(tmpdir(),'bancada-qa-'));
 const port=Number(process.env.BANCADA_TEST_PORT||4188),base=`http://127.0.0.1:${port}`;
 const server=spawn(process.execPath,['src/server.js'],{env:{...process.env,EXTENDED_MARKETS:'1',KALSHI_TENNIS:'1',DATABASE_URL:'',VERCEL:'',PORT:String(port),NODE_ENV:'test',PUBLIC_ORIGIN:base,AUTH_SECRET:'test-only-secret-not-for-production',ODDS_API_KEY:'',PROPLINE_API_KEY:'',SPORTS_PROVIDER:'odds-api',SPORTS_FEED_URL:'',RESEND_API_KEY:'',GOOGLE_CLIENT_ID:'',SUPPORT_EMAIL:'help@example.test',BETCLICA_AUTO_DEMO:'0',BANCADA_DATA_DIR:join(temp,'db')},stdio:'ignore'});
-const chrome=spawn('/usr/bin/google-chrome',['--headless=new','--remote-debugging-port=0',`--user-data-dir=${join(temp,'chrome')}`,'--no-first-run','--disable-gpu','--disable-extensions','about:blank'],{stdio:'ignore'});
+const chrome=spawn(process.env.CHROME_PATH || (process.platform==='darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome'),['--headless=new','--remote-debugging-port=0',`--user-data-dir=${join(temp,'chrome')}`,'--no-first-run','--disable-gpu','--disable-extensions','about:blank'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let ws;const errors=[];const checks=[];
 try {
   for(let i=0;i<100;i++){try{if((await fetch(base)).ok&&existsSync(join(temp,'chrome/DevToolsActivePort')))break;}catch{}await sleep(100);}
@@ -62,7 +62,8 @@ try {
    window.fetch=async(input,options)=>{if(String(input).startsWith('/api/state?group='))window.groupReads++;if(String(input).startsWith('/api/casino/round?live=1')){window.httpLive++;if(window.holdLive)throw new TypeError('test live connection lost');}if(String(input)==='/api/command'&&options?.body&&JSON.parse(options.body).type==='casinoCrashCashout')window.httpCashouts.push(JSON.parse(options.body));return realFetch(input,options);};
   `});
   await S('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await S('Page.navigate',{url:base});await wait('!!document.querySelector("[data-action=enterDemo]")');await click('[data-action=enterDemo]');await wait('!!document.querySelector(".feature-card")');
+  await S('Page.navigate',{url:base});await wait('!!document.querySelector("[data-action=enterDemo]")');await click('[data-action=enterDemo]');await wait('document.querySelectorAll(".destination").length===2');
+  await click('.destination[data-environment=sports]');await wait('!!document.querySelector(".feature-card")');
   await click('[data-action=environment][data-environment=casino]');await click('[data-action=casinoGame][data-game=crash]');await wait('document.querySelector(".casino-stage")?.dataset.phase==="idle"');await fill('#casino-stake','1');
   const state=()=>ev(`(await(await fetch('/api/state?group=g1&passive=1')).json())`),value=()=>ev('Number(document.querySelector(".crash-live-value").textContent.replace("×","").replace(",","."))');
   const finish=async()=>{await wait('["watching","result"].includes(document.querySelector(".casino-stage")?.dataset.phase)');if(await ev('!!document.querySelector("[data-action=casinoWatchEnd]")'))await click('[data-action=casinoWatchEnd]');await wait('document.querySelector(".casino-stage")?.dataset.phase==="result"');};

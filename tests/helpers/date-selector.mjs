@@ -16,7 +16,7 @@ export async function checkDateSelector({S,ev,wait,checks}){
   assert(await ev(`(await import('/dates.js')).chronologicalFixtures((await (await fetch('/api/state')).json()).events.filter(e=>!e.result&&e.start>Date.now())).map(e=>e.id).join() === [...document.querySelectorAll('.fixtures .more-markets')].map(b=>b.dataset.event).join()`),'All-games fixtures must be chronological');
   await viewport(390,844);await media('no-preference');
   await S('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
-  await ev('window.dateRail=document.querySelector(".fixture-calendar")');
+  await ev('void (window.dateRail=document.querySelector(".fixture-calendar"))');
   await choose(dates[0]);
   await ev('new Promise(resolve=>setTimeout(resolve,200))');
   assert.equal(await ev('document.querySelector("[data-action=datePrevious]").disabled'),true);

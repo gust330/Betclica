@@ -8,3 +8,10 @@ shots/
 .taste-skill/
 
 .impeccable/review/
+public/build/
+.DS_Store
+
+# Local inspiration and Blender intermediates
+/refs/
+/art/solaris/*.png
+/art/solaris/*.blend[0-9]*
